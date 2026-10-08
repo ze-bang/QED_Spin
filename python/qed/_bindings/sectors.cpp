@@ -616,6 +616,7 @@ void bind_sectors(py::module_& m) {
         .def_readwrite("degeneracy_tol", &sec::DynamicsSpec::degeneracy_tol)
         .def_readwrite("dense_max_dim", &sec::DynamicsSpec::dense_max_dim)
         .def_readwrite("prune", &sec::DynamicsSpec::prune)
+        .def_readwrite("max_iter", &sec::DynamicsSpec::max_iter)
         .def_readwrite("device", &sec::DynamicsSpec::device)
         .def_readwrite("thermodynamics", &sec::DynamicsSpec::thermodynamics)
         .def_readwrite("observables", &sec::DynamicsSpec::observables)

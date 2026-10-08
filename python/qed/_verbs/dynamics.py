@@ -90,6 +90,7 @@ def dynamics(
     device: str = "cpu",
     dense_max_dim: Optional[int] = None,
     prune: bool = True,
+    max_iter: Optional[int] = None,
 ) -> DynamicsResult:
     """S_AB(omega) = sum_m p_m <m|A^dag delta(omega - H + E_m) B|m>, Lorentzian width ``eta``.
 
@@ -112,12 +113,18 @@ def dynamics(
     that H has the symmetry. ``dense_max_dim`` is the dense crossover of the ground-state
     eigensolve at T = 0, as in :func:`qed.eigs`; ``prune=False`` solves every block there (no
     block is skipped on its 40-step estimate).
+    ``max_iter``: the Krylov iteration budget of each block of that ground-manifold eigensolve, as in
+    :func:`qed.eigs` (``None`` keeps the defaults); raise it when nearly degenerate low levels leave
+    blocks uncertified (the ConvergenceError says so).
     """
     if dense_max_dim is not None and int(dense_max_dim) < 0:
         raise InvalidRequest(f"dense_max_dim must be >= 0 or None, got {dense_max_dim}")
+    if max_iter is not None and (isinstance(max_iter, bool) or int(max_iter) < 1):
+        raise InvalidRequest(f"max_iter must be >= 1 or None, got {max_iter}")
     probes, axes, cross = _probes(O, B)
     sym = Symmetry.auto() if sym is None else sym
     d, temps, rows = _spec(omega, eta, T, krylov, samples, seed, degeneracy_tol, device, dense_max_dim, prune)
+    d.max_iter = 0 if max_iter is None else int(max_iter)
     diagnostics: list = []
     r = _core.sectors.dynamics(H, sym.resolve(H, diagnostics), probes, d)
     return _result(r, np.asarray(r.S, dtype=complex), O, axes, cross, temps, rows, sym, diagnostics)

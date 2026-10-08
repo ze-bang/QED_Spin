@@ -42,6 +42,7 @@ struct DynamicsSpec {
     double degeneracy_tol = 1e-8; ///< T = 0: ground-manifold window, relative to s_H (numerics.h)
     int dense_max_dim = -1;   ///< T = 0: the ground-manifold eigensolve's crossover (EigsOptions)
     bool prune = true; ///< T = 0: the ground-manifold eigensolve prunes blocks (EigsOptions)
+    std::uint64_t max_iter = 0; ///< T = 0: the ground-manifold eigensolve's Krylov budget per block (EigsOptions; 0 = lane default)
     Device device = Device::Cpu;   ///< continued fractions (T = 0) / FTLM (T > 0) on a GPU
     /// T > 0: the thermal pass from the same source Lanczos runs -- the thermodynamics (lnZ, E, V) and
     /// <X>(T) for every observable and every pair A_a^dag B_b of the requests (the symmetric FTLM

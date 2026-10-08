@@ -732,6 +732,23 @@ def test_eigs_max_iter_is_each_blocks_krylov_budget():
             qed.eigs(H, 4, sym=sym, max_iter=bad)
 
 
+def test_dynamics_max_iter_reaches_the_ground_manifold_eigensolve():
+    # T = 0 dynamics solves the ground manifold first; its Krylov budget is the same knob as in eigs.
+    # A starved budget must end uncertified, a generous one must reproduce the default spectrum.
+    H = _heisenberg_ring(14)
+    sym = qed.Symmetry(spatial=None, sz=7, spin_flip="off", time_reversal="off")
+    O = qed.Operator.product(14, "z", [0], 1.0)
+    w = np.linspace(-1.0, 4.0, 51)
+    ref = qed.dynamics(H, O, w, sym=sym)
+    with pytest.raises(qed.errors.ConvergenceError):
+        qed.dynamics(H, O, w, sym=sym, max_iter=30)
+    big = qed.dynamics(H, O, w, sym=sym, max_iter=20000)
+    np.testing.assert_allclose(np.asarray(big.S), np.asarray(ref.S), atol=1e-9)
+    for bad in (0, -3, True):
+        with pytest.raises(qed.errors.InvalidRequest):
+            qed.dynamics(H, O, w, sym=sym, max_iter=bad)
+
+
 def test_a_block_smaller_than_k_returns_its_whole_spectrum():
     # One 6-dim block with three doubly degenerate levels and k = 7 (audit F-B-2: raised that the
     # block could not certify its levels).
