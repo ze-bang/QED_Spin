@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `qed.eigs(max_iter=)` sets each block's Krylov iteration budget (matrix-vector products);
+  `None` keeps the lane defaults (`EigsOptions::max_iter` in include/ed/sectors/sectors.h).
+  Raise it when nearly degenerate low levels leave blocks uncertified (the ConvergenceError says so).
+- `qed.dynamics(max_iter=)` passes the same budget to the T = 0 ground-manifold eigensolve.
+- C++: `EigsOptions::max_iter` reaches the sector engine; `DynamicsSpec::max_iter` (0 = lane default).
 - `qed.qfi` evaluates thermal QFI directly at the energy-resolved FTLM poles, without
   a frequency grid or artificial broadening. Hermitian generators, full ensembles,
   full Krylov reorthogonalisation, three equivalent QFI estimators, static weights,
