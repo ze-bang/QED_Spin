@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_BUILD
       - name: Configure
@@ -40,7 +40,7 @@ jobs:
         run: ctest --preset ci-linux
       - name: Upload CTest logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ctest-logs-gcc-release
           path: build/ci-linux/Testing/Temporary/LastTest*.log
@@ -64,7 +64,7 @@ jobs:
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
       SAN: -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build dependencies (clang needs libomp-dev for omp.h)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_BUILD clang libomp-dev
       - name: Configure
@@ -77,7 +77,7 @@ jobs:
         run: LSAN_OPTIONS=suppressions=$PWD/scripts/gate/lsan.supp ctest --test-dir build-asan --output-on-failure
       - name: Upload CTest logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ctest-logs-clang-asan
           path: build-asan/Testing/Temporary/LastTest*.log
@@ -93,10 +93,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_BUILD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Build and install the wheel
@@ -121,7 +121,7 @@ jobs:
         run: python -m pytest tests/python/grid -m grid -k cpu -q -rf -p no:cacheprovider
       - name: Upload the grid's cell table
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: grid-cpu
           path: grid-cpu.json
@@ -137,7 +137,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install the CUDA toolkit (12.6) from NVIDIA's apt repository
         run: |
           set -euxo pipefail
@@ -152,7 +152,7 @@ jobs:
           echo "/usr/local/cuda-12.6/bin" >> "$GITHUB_PATH"
       - name: Install host build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_BUILD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Configure (the engine and qed._core; one architecture keeps the build short)
@@ -170,8 +170,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: pre-commit
@@ -191,7 +191,7 @@ jobs:
       CC: clang-17
       CXX: clang++-17
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build dependencies
         run: |
           sudo apt-get update
