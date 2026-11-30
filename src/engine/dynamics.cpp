@@ -150,8 +150,8 @@ std::vector<Target> momentum_sectors(const ::Operator& H, int n_sites, const std
 // far above E0 is never solved); only those are then solved with vectors, deeper until a
 // level above the window shows up, which catches degeneracies inside a block.
 std::vector<std::pair<Level, BlockVector>> ground_manifold(const ::Operator& H, int n_sites, const Spec& u, double tol,
-                                                           Device device, int dense_max_dim, bool prune, std::uint64_t max_iter, double& e0,
-                                                           Placement& placement) {
+                                                           Device device, int dense_max_dim, bool prune,
+                                                           std::uint64_t max_iter, double& e0, Placement& placement) {
     EigsOptions eo;
     eo.k = 1;
     eo.window = tol;
@@ -201,7 +201,8 @@ std::vector<std::pair<Level, BlockVector>> ground_manifold(const ::Operator& H, 
 // from the first solve.
 std::vector<detail::Member> folded_ground_manifold(const ::Operator& H, int n_sites, const Spec& s,
                                                    const std::vector<Perm>& A, double tol, Device device,
-                                                   int dense_max_dim, bool prune, std::uint64_t max_iter, double& e0, Placement& placement) {
+                                                   int dense_max_dim, bool prune, std::uint64_t max_iter, double& e0,
+                                                   Placement& placement) {
     EigsOptions eo;
     eo.k = 1;
     eo.window = tol;
@@ -403,12 +404,12 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
         // a momentum sector always has one.
         std::vector<std::pair<BlockVector, int>> ground;   // (vector, Sz parity of its subspace)
         if (s.only_momentum.empty() && d.device != Device::Gpu) {
-            for (auto& m : folded_ground_manifold(H, n_sites, s, A, window, d.device, d.dense_max_dim, d.prune, d.max_iter, out.e0,
-                                                  out.placement))
+            for (auto& m : folded_ground_manifold(H, n_sites, s, A, window, d.device, d.dense_max_dim, d.prune,
+                                                  d.max_iter, out.e0, out.placement))
                 ground.push_back({std::move(m.v), m.sub.sz_parity});
         } else {
-            for (auto& [L, v] :
-                 ground_manifold(H, n_sites, u, window, d.device, d.dense_max_dim, d.prune, d.max_iter, out.e0, out.placement))
+            for (auto& [L, v] : ground_manifold(H, n_sites, u, window, d.device, d.dense_max_dim, d.prune, d.max_iter,
+                                                out.e0, out.placement))
                 ground.push_back({std::move(v), L.tag.sz_parity});
         }
         // With whole multiplets the solve returns the Sz = S member of each; the other members
