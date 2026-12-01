@@ -706,6 +706,8 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
     const bool thermo = d.thermodynamics;
     if (thermo && s.two_S >= 0)
         throw ed::Unsupported("dynamics: the thermal pass is not shared under a total-spin restriction");
+    if (d.static_moments && s.two_S >= 0)
+        throw ed::Unsupported("dynamics: the static moments are not available under a total-spin restriction");
     const std::vector<ed::ops::MaskedOperator> th_xs =
         thermo ? detail::requested_operators(d.observables, d.observable_pairs, n_sites)
                : std::vector<ed::ops::MaskedOperator>{};
@@ -747,6 +749,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
             const Target* t = nullptr;
             std::shared_ptr<const ed::ops::MaskedProgram> A, B;
             std::size_t probe = 0;
+            bool outside = false; // the target sector is not in the (restricted) ensemble
         };
         std::vector<Reach> reaches;
         // The spin tower the samples start in (P_S of a Gaussian), on the bare H: the levels outside it
@@ -766,6 +769,12 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
         }
         s2c = detail::s2_carrier_for(u, n_sites);
     }
+    // The subspaces of the ensemble (a restricted one under an Sz or parity selection), before the flip
+    // drops the mirrored ones as sources: a target sector outside them is outside the ensemble (the
+    // static moments add its mirror terms, DynamicsSpec::static_moments), as is one the momentum
+    // selection leaves out.
+    std::set<std::pair<int, int>> ensemble;
+    for (const Subspace& x : source_subs) ensemble.insert({x.n_up, x.sz_parity});
     // The momenta of the source sectors: each one's raw index (its seed key) and, with residues, how
     // they move them (irrep_map).
     EngineContext pcx;
@@ -919,6 +928,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
         fo.num_samples = d.samples;
         fo.broadening = d.eta;
         fo.qfi_moments = d.qfi_moments;
+        fo.static_moments = d.static_moments;
         fo.random_seed = ed::thermal::block_seed(seed0, j.key);
         if (const auto p = j.tower) {
             fo.seed_transform = [p](Complex* v, std::size_t n) { p->project(v, n); };
@@ -961,7 +971,114 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
         }
         return src;
     };
+    // The exact sums (DynamicsSpec::exact_max_dim; static moments only): the source and every target it
+    // reaches diagonalised densely, and the Lehmann sums over all their eigenpairs in the accumulators the
+    // kernel fills -- its estimator with the trace taken exactly. Not with a spin tower (the static
+    // moments refuse total spin).
+    auto exact_fits = [&](const Job& j) {
+        if (d.exact_max_dim == 0 || !d.static_moments || j.tower) return false;
+        if (j.src->rd->reps.size() > d.exact_max_dim) return false;
+        for (const auto& x : j.reaches)
+            if (x.t->rd->reps.size() > d.exact_max_dim) return false;
+        return true;
+    };
+    auto run_exact = [&](const Job& j) {
+        const std::size_t ns = j.src->rd->reps.size();
+        const auto ix = [](std::size_t k) { return static_cast<Eigen::Index>(k); };
+        DenseEigenpairs es;   // ascending; column m of es.vectors belongs to es.values[m]
+        {
+            Eigen::MatrixXcd Hb = materialize(*j.src->H);
+            es = dense_eigenpairs_inplace(Hb, ns);
+        }
+        // Per reach: the target's eigenpairs and M[n, m] = <n|X|m> for X = B, and A for a cross pair.
+        struct Reached {
+            DenseEigenpairs e;
+            Eigen::MatrixXcd MA, MB;
+        };
+        std::vector<Reached> rt(j.reaches.size());
+        double ref = es.values.front();   // the lowest level of the source and of every target
+        for (std::size_t q = 0; q < j.reaches.size(); ++q) {
+            const auto& x = j.reaches[q];
+            const std::size_t nt = x.t->rd->reps.size();
+            {
+                Eigen::MatrixXcd Hb = materialize(*x.t->H);
+                rt[q].e = dense_eigenpairs_inplace(Hb, nt);
+            }
+            ref = std::min(ref, rt[q].e.values.front());
+            auto elements = [&](const std::shared_ptr<const ed::ops::MaskedProgram>& prog) {
+                const CrossSectorMatVec op(prog, j.src->rd, x.t->rd);
+                Eigen::MatrixXcd img(ix(nt), ix(ns));   // column m: X|m> in the target basis
+                std::vector<Complex> o(nt);
+                for (std::size_t m = 0; m < ns; ++m) {
+                    std::fill(o.begin(), o.end(), Complex(0, 0));
+                    op.apply(es.vectors.data() + m * ns, o.data(), nt);
+                    for (std::size_t i = 0; i < nt; ++i) img(ix(i), ix(m)) = o[i];
+                }
+                return Eigen::MatrixXcd(rt[q].e.vectors.adjoint() * img);
+            };
+            rt[q].MB = elements(x.B);
+            if (x.A != x.B) rt[q].MA = elements(x.A);
+        }
+        // <m|X|m> of the thermal pass's operators, every eigenvector at once.
+        std::vector<std::vector<Complex>> diag;
+        if (j.obs) {
+            std::vector<const Complex*> ptrs(ns);
+            for (std::size_t m = 0; m < ns; ++m) ptrs[m] = es.vectors.data() + m * ns;
+            diag = j.obs->folded(ptrs);
+            if (diag.size() != ns) throw std::logic_error("dynamics: observe returned the wrong count");
+        }
+        ed::observables::FtlmDynamicsResult R;
+        R.S.assign(j.reaches.size(), {});
+        R.E_min = ref;
+        R.samples_done = 1;
+        std::vector<double> wt(ns);
+        for (const double T : d.temperatures) {
+            const double beta = 1.0 / T;
+            double z = 0.0, e1 = 0.0, e2 = 0.0;
+            for (std::size_t m = 0; m < ns; ++m) {
+                const double x = es.values[m] - ref;
+                wt[m] = std::exp(-beta * x);
+                z += wt[m];
+                e1 += x * wt[m];
+                e2 += x * x * wt[m];
+            }
+            R.Z[T] = z;
+            if (j.th > 0.0) {
+                R.E1[T] = e1;
+                R.E2[T] = e2;
+            }
+            if (j.obs) {
+                auto& o = R.O[T];
+                o.assign(j.obs->n_operators(), Complex(0, 0));
+                for (std::size_t m = 0; m < ns; ++m)
+                    for (std::size_t k = 0; k < o.size(); ++k) o[k] += wt[m] * diag[m].at(k);
+            }
+            // The kernel's three slots (ed/dynamics/ftlm_dynamics.h) with w_mn = conj(<n|A|m>) <n|B|m>.
+            for (std::size_t q = 0; q < j.reaches.size(); ++q) {
+                auto& acc = R.S[q][T];
+                acc.assign(nW, Complex(0, 0));
+                const auto& ev = rt[q].e.values;
+                const Eigen::MatrixXcd& MB = rt[q].MB;
+                const Eigen::MatrixXcd& MA = j.reaches[q].A != j.reaches[q].B ? rt[q].MA : MB;
+                const bool outside = j.reaches[q].outside;
+                for (std::size_t m = 0; m < ns; ++m)
+                    for (std::size_t n = 0; n < ev.size(); ++n) {
+                        const Complex w = std::conj(MA(ix(n), ix(m))) * MB(ix(n), ix(m));
+                        if (w == Complex(0, 0)) continue;
+                        const double y = beta * std::abs(ev[n] - es.values[m]);
+                        const double g = y > 0.0 ? -std::expm1(-y) / y : 1.0;
+                        const double lo = std::min(es.values[m], ev[n]) - ref;   // the lower level, >= 0
+                        const Complex k = (std::exp(-beta * lo) * beta * g) * w;
+                        acc[0] += k;
+                        if (outside) acc[1] += k;
+                        acc[2] += wt[m] * w;
+                    }
+            }
+        }
+        return collect(j, R);
+    };
     auto run = [&](const Job& j) {
+        if (exact_fits(j)) return run_exact(j);
         const auto fo = options(j);
         const std::size_t dim_src = j.src->rd->reps.size();
         const ed::LinearOperator& Hs = *j.src->H;
@@ -983,6 +1100,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
             t.H = [tp = x.t](const Complex* in, Complex* o, std::size_t nn) { tp->H->apply(in, o, nn); };
             t.A = [a](const Complex* in, Complex* o, std::size_t nn) { a->apply(in, o, nn); };
             t.B = [b](const Complex* in, Complex* o, std::size_t nn) { b->apply(in, o, nn); };
+            t.outside = x.outside;
             tg.push_back(std::move(t));
         }
         return collect(j, ed::observables::ftlm_dynamics_kernel(be, H_src, dim_src, tg, d.temperatures, d.omega, fo));
@@ -1005,6 +1123,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
             t.A = ed::symmetry::make_cross_matvec_gpu_rep(*j.src->rd, *x.t->rd, *x.A);
             t.B = x.B == x.A ? t.A : ed::symmetry::make_cross_matvec_gpu_rep(*j.src->rd, *x.t->rd, *x.B);
             t.batch = x.t->H->bind_cuda_multi();
+            t.outside = x.outside;
             dim_dst = std::max(dim_dst, t.dim);
             tg.push_back(std::move(t));
         }
@@ -1095,7 +1214,9 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
                         if (!Pb) continue;
                         auto Pa = pr[p].cross ? cross_program(At, *src.rd, *ts[ti].rd) : Pb;
                         if (!Pa) continue;
-                        j.reaches.push_back({&ts[ti], std::move(Pa), std::move(Pb), p});
+                        const bool inside = ensemble.count({tsub.n_up, tsub.sz_parity}) > 0;
+                        const bool outside = !inside || !selected(u, *ts[ti].rd);
+                        j.reaches.push_back({&ts[ti], std::move(Pa), std::move(Pb), p, outside});
                         reached.insert({Key{tsub.n_up, tsub.sz_parity}, ti});
                     }
                     phase["compile O"] += clock_since(t_pr);
@@ -1114,6 +1235,12 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
         // there, one at a time. Sources are k-sector RepSectorMatVecs: they always have a device kernel.
         std::vector<std::size_t> host_jobs, device_jobs;
         for (std::size_t i = 0; i < jobs.size(); ++i) {
+            if (exact_fits(jobs[i])) { // dense on the host (run_exact)
+                host_jobs.push_back(i);
+                out.placement.add(ed::Lane::HostDense);
+                ++out.exact_sources;
+                continue;
+            }
             const std::size_t dim = jobs[i].src->rd->reps.size();
             ed::core::Shape sh = job_shape(jobs[i]);
             sh.device = true;

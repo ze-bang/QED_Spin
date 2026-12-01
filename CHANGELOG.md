@@ -13,6 +13,15 @@
   and thermodynamics from the same source runs are supported.
 - C++: `DynamicsSpec::qfi_moments` and `FtlmCrossIrrepOptions::qfi_moments` select
   direct pole moments; the existing spectral path is unchanged.
+- `qed.susceptibility` gives the static (isothermal, Kubo) susceptibility -d²F/dh² of Hermitian
+  operators, including operators that change Sz, from the same unbroadened FTLM pole pass as
+  `qed.qfi` with the kernel (1 - e^{-ω/T})/ω, written so that no exponent overflows at any T.
+  Source sectors up to `dense_max_dim` states (default 512) are summed exactly over their dense
+  eigenpairs. `sym=` may restrict the ensemble by Sz or momentum; a pair of levels with one outside
+  the ensemble then counts twice (`outside`), so the result is the canonical one up to the weight
+  outside (docs/susceptibility.md).
+- C++: `DynamicsSpec::static_moments` and `exact_max_dim`, `FtlmCrossIrrepOptions::static_moments`,
+  `FtlmDynamicsTarget::outside`, `DynamicsCurves::exact_sources`. Existing calls are unchanged.
 
 ## 2026-10-03 — 0.7.1: exact cluster momenta, pruning below the dense crossover
 

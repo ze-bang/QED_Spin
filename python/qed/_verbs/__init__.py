@@ -20,6 +20,7 @@ from .measure import (
 )
 from .qfi import QFIResult, qfi
 from .spectrum import SpectrumResult, spectrum
+from .susceptibility import SusceptibilityResult, susceptibility
 from .symmetry import Symmetry
 from .thermal import ThermalResult, thermal
 
@@ -49,4 +50,6 @@ __all__ = [
     "DynamicsResult",
     "qfi",
     "QFIResult",
+    "susceptibility",
+    "SusceptibilityResult",
 ]

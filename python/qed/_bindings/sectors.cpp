@@ -610,6 +610,8 @@ void bind_sectors(py::module_& m) {
         .def_readwrite("omega", &sec::DynamicsSpec::omega)
         .def_readwrite("eta", &sec::DynamicsSpec::eta)
         .def_readwrite("qfi_moments", &sec::DynamicsSpec::qfi_moments)
+        .def_readwrite("static_moments", &sec::DynamicsSpec::static_moments)
+        .def_readwrite("exact_max_dim", &sec::DynamicsSpec::exact_max_dim)
         .def_readwrite("temperatures", &sec::DynamicsSpec::temperatures)
         .def_readwrite("krylov", &sec::DynamicsSpec::krylov)
         .def_readwrite("samples", &sec::DynamicsSpec::samples)
@@ -645,6 +647,7 @@ void bind_sectors(py::module_& m) {
         .def_readonly("V", &sec::DynamicsCurves::V)
         .def_readonly("O", &sec::DynamicsCurves::O)
         .def_readonly("device_blocks", &sec::DynamicsCurves::device_blocks)
+        .def_readonly("exact_sources", &sec::DynamicsCurves::exact_sources)
         .def_property_readonly("placement", [](const sec::DynamicsCurves& r) { return placement_to_py(r.placement); })
         .def_readonly("diagnostics", &sec::DynamicsCurves::diagnostics);
 

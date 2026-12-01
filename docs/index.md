@@ -25,6 +25,7 @@ operators
 observables
 dynamics
 qfi
+susceptibility
 api/python
 api/cpp
 ```

@@ -15,6 +15,18 @@
 // L_eta a unit Lorentzian. Both are returned UN-normalised (times dim_src, or trace_dim): the
 // caller (the dynamics verb) sums S and Z over source sectors and divides.
 //
+// Instead of the frequency grid, unbroadened pole moments: the four QFI kernels (qfi_moments), or
+// the static (isothermal, Kubo) susceptibility (static_moments), three slots per temperature,
+//
+//   [0]  sum e^{-beta (min(E_i, lambda_j) - E_min)} beta g(beta |lambda_j - E_i|) w_ij,
+//        g(y) = (1 - e^{-y}) / y, g(0) = 1:  e^{-beta E_i} K(lambda_j - E_i) w_ij with the Kubo
+//        kernel K(w) = (1 - e^{-beta w}) / w, K(0) = beta, written without overflow;
+//   [1]  the same over the targets marked `outside` only (FtlmDynamicsTarget::outside);
+//   [2]  sum e^{-beta (E_i - E_min)} w_ij, the zeroth moment,
+//
+// w_ij = c_i <psi_i|A^dag|chi_j><chi_j|B|r>. With static moments each sample's reference lies at or
+// below every target Ritz value too, so no exponent is positive.
+//
 // Every O(dim) step runs on the backend: both Lanczos runs keep their bases in backend memory,
 // O is applied to each source Krylov vector there, and the overlaps W = (O V_H)^dag V_S come from
 // one GEMM. Only the m_H x m_S overlap matrix and the tridiagonals reach the host. A = B is the
@@ -58,6 +70,9 @@ struct FtlmCrossIrrepOptions {
     double broadening = 0.05;
     /// Four unbroadened pole moments instead of a frequency grid (see DynamicsSpec).
     bool qfi_moments = false;
+    /// Three unbroadened static-susceptibility moments instead of a frequency grid (the header
+    /// comment; DynamicsSpec::static_moments). Not with qfi_moments.
+    bool static_moments = false;
     /// Base seed: sample s starts from gaussian_vector(dim_src, sample_engine(random_seed, s))
     /// (0 draws one).
     std::uint64_t random_seed = 0;
@@ -91,11 +106,15 @@ struct FtlmDynamicsTarget {
     std::size_t dim = 0;
     std::function<void(const Complex*, Complex*, std::size_t)> H, A, B;
     std::function<void(const Complex* const*, Complex* const*, std::size_t, std::size_t)> batch;
+    /// Static moments: the target sector lies outside a restricted ensemble, so its pairs also enter
+    /// slot [1] (their mirror terms, which no source of the ensemble samples).
+    bool outside = false;
 };
 
 /// One source sector's UN-normalised FTLM accumulators (times dim_src, or trace_dim): Z per
 /// temperature and S per target and temperature, about the common reference E_min (the lowest
-/// weighted source Ritz value over the samples). The caller sums S and Z over source sectors.
+/// weighted source Ritz value over the samples; with static moments, the lowest of those and of every
+/// target Ritz value). The caller sums S and Z over source sectors.
 struct FtlmDynamicsResult {
     std::map<double, double> Z;
     std::map<double, double> E1, E2;                        ///< with moments: the energy moments about E_min
@@ -121,13 +140,18 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
         throw std::invalid_argument("ftlm_dynamics_kernel: no temperatures, frequencies or samples");
     if (opts.qfi_moments && omega.size() != 4)
         throw std::invalid_argument("ftlm_dynamics_kernel: QFI needs four moment slots");
+    if (opts.static_moments && (opts.qfi_moments || omega.size() != 3))
+        throw std::invalid_argument("ftlm_dynamics_kernel: the static moments need three slots and no QFI moments");
     constexpr double kInvPi = 0.3183098861837907;
     const std::size_t nW = omega.size(), nT = temperatures.size(), nt = targets.size();
+    // Pole moments resolve individual poles: both Krylov bases fully reorthogonalised.
+    const bool full_poles = opts.qfi_moments || opts.static_moments;
     const double eta = opts.broadening;
     const std::uint64_t base_seed = ed::thermal::resolve_base_seed(opts.random_seed);
 
-    // One sample, reduced against its own reference smin (its lowest weighted source Ritz value):
-    // Z_s[T] and, per target, S_s[target][T][w]. Samples are combined below in sample order.
+    // One sample, reduced against its own reference smin (its lowest weighted source Ritz value; with
+    // static moments, also no higher than any of its target Ritz values): Z_s[T] and, per target,
+    // S_s[target][T][w]. Samples are combined below in sample order.
     struct Sample {
         bool ok = false;
         double smin = 0.0;
@@ -172,7 +196,7 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
         bk.copy_from_host(r_host.data(), r.get(), dim_src);
 
         // ---- the source: Ritz values e_i, first components c_i, the reference ---------------
-        auto kh = lanczos(Hs, r.get(), dim_src, opts.n_observables > 0 || opts.qfi_moments);
+        auto kh = lanczos(Hs, r.get(), dim_src, opts.n_observables > 0 || full_poles);
         if (kh.alpha.empty() || kh.basis.size() < kh.alpha.size()) return out;
         const std::size_t mH = kh.alpha.size();
         ed::krylov::TridiagEig th = ed::krylov::tridiag_eig(kh.alpha, kh.beta, mH, /*vectors=*/true);
@@ -183,11 +207,78 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
             c[i] = VH[i * mH];
             if (c[i] * c[i] < opts.min_weight) c[i] = 0.0;      // a roundoff copy: no weight
         }
-        // The reference: the lowest source Ritz value with weight (a dropped copy would underflow the rest).
+
+        // One target's poles: the Ritz values lambda_j and vectors VS of the Lanczos run on H_dst from
+        // B|r> / |B r|, and Tm[i mS + b] = <A psi_i | w_b> over its Krylov vectors w_b. False when B
+        // annihilates |r> there (no spectral weight) or the run fails.
+        struct Poles {
+            double nphi = 0.0;
+            std::size_t mS = 0;
+            std::vector<double> ritzS, VS;   // VS[j * mS + b]
+            std::vector<Complex> Tm;         // Tm[i * mS + b]
+        };
+        auto poles = [&](std::size_t tt, Poles& p) -> bool {
+            const FtlmDynamicsTarget& tg = targets[tt];
+            const std::size_t dim_dst = tg.dim;
+            auto phi = bk.make_zero_vector(dim_dst);
+            tg.B(r.get(), phi.get(), dim_dst);
+            const double nphi = bk.nrm2(phi.get(), dim_dst);
+            // scale-free: unit-vector norm
+            if (nphi < 1e-14) return false; // B annihilates |r>: no spectral weight here
+            bk.scale(Complex(1.0 / nphi, 0.0), phi.get(), dim_dst);
+            auto ks = lanczos(Hds[tt], phi.get(), dim_dst, full_poles);
+            if (ks.alpha.empty() || ks.basis.size() < ks.alpha.size()) return false;
+            const std::size_t mS = ks.alpha.size();
+            ed::krylov::TridiagEig ts = ed::krylov::tridiag_eig(ks.alpha, ks.beta, mS, /*vectors=*/true);
+            p.nphi = nphi;
+            p.mS = mS;
+            p.ritzS = std::move(ts.values);
+            p.VS = std::move(ts.vectors);
+
+            // W[a + b mH] = <A v_a | w_b>, one row a at a time: A v_a into one target-sized scratch
+            // vector, then its overlaps with the target basis (dot_many gives <w_b | A v_a>).
+            std::vector<Complex> W(mH * mS);
+            {
+                auto ov = bk.make_zero_vector(dim_dst);
+                std::vector<const Complex*> wb(mS);
+                for (std::size_t b = 0; b < mS; ++b) wb[b] = ks.basis[b];
+                std::vector<Complex> row(mS);
+                for (std::size_t a = 0; a < mH; ++a) {
+                    bk.fill_zero(ov.get(), dim_dst);
+                    tg.A(kh.basis[a], ov.get(), dim_dst);
+                    bk.dot_many(wb.data(), mS, ov.get(), dim_dst, row.data());
+                    for (std::size_t b = 0; b < mS; ++b) W[a + b * mH] = std::conj(row[b]);
+                }
+            }
+            p.Tm.assign(mH * mS, Complex(0, 0)); // Tm[i mS + b] = sum_a VH[i,a] W[a,b]
+            for (std::size_t i = 0; i < mH; ++i)
+                for (std::size_t b = 0; b < mS; ++b) {
+                    Complex acc(0, 0);
+                    for (std::size_t a = 0; a < mH; ++a) acc += VH[i * mH + a] * W[a + b * mH];
+                    p.Tm[i * mS + b] = acc;
+                }
+            return true;
+        };
+        // Static moments: every target's poles first (their Krylov bases freed as each is reduced), so
+        // that the reference can lie below them all.
+        std::vector<Poles> pre;
+        std::vector<bool> pre_ok;
+        if (opts.static_moments) {
+            pre.resize(nt);
+            pre_ok.assign(nt, false);
+            for (std::size_t tt = 0; tt < nt; ++tt) pre_ok[tt] = poles(tt, pre[tt]);
+        }
+
+        // The reference: the lowest source Ritz value with weight (a dropped copy would underflow the rest);
+        // with static moments, also at or below every target Ritz value (a downward pole's Boltzmann factor
+        // is that of its lower level).
         out.smin = std::numeric_limits<double>::infinity();
         for (std::size_t i = 0; i < mH; ++i)
             if (c[i] != 0.0) out.smin = std::min(out.smin, ritz[i]);
         if (!std::isfinite(out.smin)) out.smin = *std::min_element(ritz.begin(), ritz.end());
+        for (std::size_t tt = 0; tt < pre.size(); ++tt)
+            if (pre_ok[tt])
+                for (const double x : pre[tt].ritzS) out.smin = std::min(out.smin, x);
         std::vector<double> wt(nT * mH);                         // e^{-beta (e_i - smin)}
         out.Z.assign(nT, 0.0);
         for (std::size_t it = 0; it < nT; ++it) {
@@ -244,43 +335,21 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
 
         // ---- each target: the resolvent from B|r>, A on the source basis -------------------
         for (std::size_t tt = 0; tt < nt; ++tt) {
-            const FtlmDynamicsTarget& tg = targets[tt];
-            const std::size_t dim_dst = tg.dim;
-            auto phi = bk.make_zero_vector(dim_dst);
-            tg.B(r.get(), phi.get(), dim_dst);
-            const double nphi = bk.nrm2(phi.get(), dim_dst);
-            // scale-free: unit-vector norm
-            if (nphi < 1e-14) continue; // B annihilates |r>: no spectral weight here
-            bk.scale(Complex(1.0 / nphi, 0.0), phi.get(), dim_dst);
-            auto ks = lanczos(Hds[tt], phi.get(), dim_dst, opts.qfi_moments);
-            if (ks.alpha.empty() || ks.basis.size() < ks.alpha.size()) continue;
-            const std::size_t mS = ks.alpha.size();
-            ed::krylov::TridiagEig ts = ed::krylov::tridiag_eig(ks.alpha, ks.beta, mS, /*vectors=*/true);
-            const std::vector<double> ritzS = std::move(ts.values);
-            const std::vector<double> VS = std::move(ts.vectors); // VS[j * mS + b]
-
-            // W[a + b mH] = <A v_a | w_b>, one row a at a time: A v_a into one target-sized scratch
-            // vector, then its overlaps with the target basis (dot_many gives <w_b | A v_a>).
-            std::vector<Complex> W(mH * mS);
-            {
-                auto ov = bk.make_zero_vector(dim_dst);
-                std::vector<const Complex*> wb(mS);
-                for (std::size_t b = 0; b < mS; ++b) wb[b] = ks.basis[b];
-                std::vector<Complex> row(mS);
-                for (std::size_t a = 0; a < mH; ++a) {
-                    bk.fill_zero(ov.get(), dim_dst);
-                    tg.A(kh.basis[a], ov.get(), dim_dst);
-                    bk.dot_many(wb.data(), mS, ov.get(), dim_dst, row.data());
-                    for (std::size_t b = 0; b < mS; ++b) W[a + b * mH] = std::conj(row[b]);
-                }
+            Poles fresh;
+            const Poles* pp = nullptr;
+            if (opts.static_moments) {
+                if (!pre_ok[tt]) continue;
+                pp = &pre[tt];
+            } else {
+                if (!poles(tt, fresh)) continue;
+                pp = &fresh;
             }
-            std::vector<Complex> Tm(mH * mS, Complex(0, 0)); // Tm[i mS + b] = sum_a VH[i,a] W[a,b]
-            for (std::size_t i = 0; i < mH; ++i)
-                for (std::size_t b = 0; b < mS; ++b) {
-                    Complex acc(0, 0);
-                    for (std::size_t a = 0; a < mH; ++a) acc += VH[i * mH + a] * W[a + b * mH];
-                    Tm[i * mS + b] = acc;
-                }
+            const std::size_t mS = pp->mS;
+            const double nphi = pp->nphi;
+            const std::vector<double>& ritzS = pp->ritzS;
+            const std::vector<double>& VS = pp->VS;
+            const std::vector<Complex>& Tm = pp->Tm;
+            const bool outside = targets[tt].outside;
             // S_s[T][w] = sum_i e^{-beta (e_i - smin)} sum_j w_ij L_eta(w - (lambda_j - e_i)),
             // w_ij = c_i <A psi_i|chi_j> |B r| VS[j,0]: one source Ritz row s_i(w) at a time.
             auto& St = out.S[tt];
@@ -306,6 +375,21 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
                                 if (x > 0.0) acc[it * nW + 1] += 4.0 * w * t * (-std::expm1(-x));
                                 acc[it * nW + 2] += 4.0 * w * t * t;
                                 acc[it * nW + 3] += w;
+                            }
+                            continue;
+                        }
+                        if (opts.static_moments) {
+                            // e^{-beta (e_i - smin)} K(E_ij) = e^{-beta (lo - smin)} beta g(beta |E_ij|), lo the
+                            // lower of the two levels (>= smin): K's e^{beta |E_ij|} for a downward pole is folded
+                            // into the Boltzmann factor of its lower level, so nothing overflows.
+                            const double lo = std::min(ritz[i], ritzS[j]), gap = std::abs(E_ij);
+                            for (std::size_t it = 0; it < nT; ++it) {
+                                const double beta = 1.0 / temperatures[it], y = beta * gap;
+                                const double g = y > 0.0 ? -std::expm1(-y) / y : 1.0;   // g(0) = 1: K(0) = beta
+                                const Complex w = (std::exp(-beta * (lo - out.smin)) * beta * g) * w_ij;
+                                acc[it * nW] += w;
+                                if (outside) acc[it * nW + 1] += w;
+                                acc[it * nW + 2] += wt[it * mH + i] * w_ij;
                             }
                             continue;
                         }

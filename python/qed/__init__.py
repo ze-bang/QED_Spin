@@ -9,6 +9,7 @@ block by block on the CPU or a GPU:
 * :func:`thermal` -- thermodynamics: exact, FTLM (``exact_states`` for OFTLM) or mTPQ;
 * :func:`dynamics` -- S(omega) at T = 0 or finite T;
 * :func:`qfi` -- thermal QFI directly from energy-resolved Lanczos poles;
+* :func:`susceptibility` -- the static (isothermal) susceptibility from the same poles;
 * :func:`measure` -- equal-time quantities of the lowest levels in one pass: one-point values
   (:func:`expect`) and pair correlations (:func:`correlations`) of operators or
   :class:`Family` index axes, with :meth:`EigResult.matrix_element` between levels.
@@ -132,6 +133,7 @@ from ._verbs import (  # noqa: E402
     QFIResult,
     SpectrumResult,
     StructureFactor,
+    SusceptibilityResult,
     Symmetry,
     ThermalResult,
     TransitionResult,
@@ -144,6 +146,7 @@ from ._verbs import (  # noqa: E402
     measure,
     qfi,
     spectrum,
+    susceptibility,
     thermal,
     transitions,
 )
@@ -169,6 +172,8 @@ __all__ = [
     "DynamicsResult",
     "qfi",
     "QFIResult",
+    "susceptibility",
+    "SusceptibilityResult",
     "measure",
     "MeasureResult",
     "Expect",

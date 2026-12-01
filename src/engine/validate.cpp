@@ -101,6 +101,10 @@ void validate_thermal_spec(const ThermalSpec& t, int n_sites) {
 void validate_dynamics_spec(const DynamicsSpec& d) {
     if (d.qfi_moments && (d.temperatures.empty() || d.omega.size() != 4))
         refuse("dynamics", "QFI moments require positive temperatures and four moment slots");
+    if (d.static_moments && (d.qfi_moments || d.temperatures.empty() || d.omega.size() != 3))
+        refuse("dynamics", "static moments require positive temperatures, three moment slots and no QFI moments");
+    if (d.exact_max_dim > 0 && !d.static_moments)
+        refuse("dynamics", "exact sums (exact_max_dim > 0) are available for the static moments only");
     if (d.omega.empty()) refuse("dynamics", "empty frequency grid");
     for (double w : d.omega)
         if (!std::isfinite(w)) refuse("dynamics", "the frequency grid has a non-finite entry " + num(w));

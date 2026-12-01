@@ -37,6 +37,16 @@ struct DynamicsSpec {
     /// T > 0: accumulate four unbroadened pole moments in S: QFI (tanh), positive-frequency
     /// QFI, tanh-squared QFI, and spectral weight. omega must have four placeholder entries.
     bool qfi_moments = false;
+    /// T > 0: accumulate three unbroadened static (isothermal, Kubo) susceptibility moments in S
+    /// instead (ed/dynamics/ftlm_dynamics.h): the Kubo integral int_0^beta <A^dag(tau) B>, the part of it
+    /// from target sectors outside a restricted ensemble (their mirror terms; 0 for the canonical
+    /// ensemble), and the zeroth moment <A^dag B>. omega must have three placeholder entries; not with
+    /// qfi_moments. Each source's reference lies at or below its targets' Ritz values, so e0 is the
+    /// lowest Ritz value seen. Not under a total-spin restriction.
+    bool static_moments = false;
+    /// T > 0, static moments only: a source sector of at most this dimension, whose targets are no
+    /// larger, is summed exactly over the dense eigenpairs of both instead of sampled (0: always sample).
+    std::uint64_t exact_max_dim = 0;
     std::vector<double> temperatures;          ///< empty = T = 0
     std::size_t krylov = 200;
     std::size_t samples = 40;   ///< T > 0: random vectors per source sector
@@ -77,6 +87,7 @@ struct DynamicsCurves {
     std::vector<double> lnZ, E, V;
     std::vector<std::vector<Complex>> O;
     std::size_t target_sectors = 0;    ///< sectors the probes reached
+    std::size_t exact_sources = 0;     ///< T > 0: source sectors summed exactly (DynamicsSpec::exact_max_dim)
     std::size_t device_blocks = 0;    ///< continued fractions / FTLM sources run on a GPU
     Placement placement;
     Diagnostics diagnostics;

@@ -8,8 +8,8 @@ Python API reference (``qed``)
 ``import qed`` provides:
 
 * verbs over one symmetry description: :func:`eigs`, :func:`spectrum`, :func:`thermal`,
-  :func:`dynamics`, :func:`qfi` and :func:`measure` (with its one-request forms :func:`expect` and
-  :func:`correlations`);
+  :func:`dynamics`, :func:`qfi`, :func:`susceptibility` and :func:`measure` (with its one-request
+  forms :func:`expect` and :func:`correlations`);
 * operator families, the index axes of a measurement: :class:`Family` and its momentum transform
   :class:`MomentumFamily`;
 * the operator type :class:`Operator`, with the builders of :mod:`qed.input` and
@@ -60,6 +60,11 @@ Verbs
 .. autofunction:: qed.qfi
 
 .. autoclass:: qed.QFIResult
+   :members:
+
+.. autofunction:: qed.susceptibility
+
+.. autoclass:: qed.SusceptibilityResult
    :members:
 
 .. autofunction:: qed.dynamics
