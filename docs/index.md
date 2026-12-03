@@ -26,6 +26,7 @@ observables
 dynamics
 qfi
 susceptibility
+model_file
 api/python
 api/cpp
 ```
@@ -37,6 +38,7 @@ api/cpp
 | {doc}`Operators <operators>` | `qed.Operator` and its algebra, `HamiltonianBuilder`, lattices, `qed.dssf` |
 | {doc}`Observables <observables>` | `qed.measure`: expectation values, correlations, transitions and dynamics on families, momenta and temperatures |
 | {doc}`Dynamics <dynamics>` | `qed.dynamics`: probes, cross-correlations, T = 0 and T > 0 |
+| {doc}`Model files <model_file>` | `qed.from_spin_model`: a spin model from a `spin_model/1` model file |
 | {doc}`Python API <api/python>` | every public name of `qed` and its submodules |
 | {doc}`C++ API <api/cpp>` | the installed headers: `ed::sectors`, operators, placement, backends, kernels |
 

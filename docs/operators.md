@@ -219,6 +219,7 @@ H = (qed.input.HamiltonianBuilder(lat.num_sites)
 | `add_one_body(op, site, coeff)` | $c\, \mathrm{op}(\mathrm{site})$; `op` a `qed.input.Op` (`Op.Sp`, `Op.Sm`, `Op.Sz`), `TypeError` otherwise |
 | `add_two_body(op_i, site_i, op_j, site_j, coeff)` | $c\, \mathrm{op}_i(\mathrm{site}_i)\, \mathrm{op}_j(\mathrm{site}_j)$, the right factor acting first |
 | `add_three_body(op_i, site_i, op_j, site_j, op_k, site_k, coeff)` | $c\, \mathrm{op}_i\, \mathrm{op}_j\, \mathrm{op}_k$ |
+| `add_product(ops, sites, coeff=1.0)` | $c\, O_0 O_1 \cdots$ on any number of sites, the last factor acting first: one letter of `ops` per site from `+ - z x y u d I`, as in `qed.Operator.product`; sites may repeat, so `add_product("I", [0], c)` adds the constant $c$ |
 | `heisenberg(bonds, J=1.0)` | $J\, \vec S_i \cdot \vec S_j$ |
 | `xxz(bonds, Jxy, Jz)` | $J_{xy}(S^x_i S^x_j + S^y_i S^y_j) + J_z S^z_i S^z_j$ |
 | `xyz(bonds, Jxx, Jyy, Jzz)` | $J_{xx} S^x_i S^x_j + J_{yy} S^y_i S^y_j + J_{zz} S^z_i S^z_j$ |

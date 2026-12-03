@@ -14,7 +14,8 @@ block by block on the CPU or a GPU:
   (:func:`expect`) and pair correlations (:func:`correlations`) of operators or
   :class:`Family` index axes, with :meth:`EigResult.matrix_element` between levels.
 
-Operators come from :class:`qed.input.HamiltonianBuilder` or :class:`qed.Operator`.
+Operators come from :class:`qed.input.HamiltonianBuilder` or :class:`qed.Operator`, or from a
+``spin_model/1`` model file through :func:`from_spin_model`.
 
 A run that goes well prints nothing; warnings arrive as :class:`qed.errors.QEDWarning`.
 :func:`set_log_level` (or ``QED_LOG_LEVEL``) routes the engine's progress into
@@ -150,6 +151,7 @@ from ._verbs import (  # noqa: E402
     thermal,
     transitions,
 )
+from .model_file import SpinModel, from_spin_model  # noqa: E402
 
 __version__: Final[str] = _core.__version__  # pyproject.toml's version, compiled into _core
 
@@ -189,6 +191,8 @@ __all__ = [
     "TransitionResult",
     "find_symmetries",
     "Symmetries",
+    "from_spin_model",
+    "SpinModel",
     "has_cuda_build",
     "debug_env",
     "env_snapshot",

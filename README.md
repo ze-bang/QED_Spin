@@ -130,7 +130,12 @@ assert H.is_hermitian()
 - `kitaev` and `dm`;
 - the fields `zeeman`, `zeeman_per_site` and `on_site_field`;
 - the four-site terms `ring_exchange` and `ss_ss`;
-- `pyrochlore_non_kramers`.
+- `pyrochlore_non_kramers`;
+- `add_product(ops, sites, coeff)`, a product on any number of sites as in `qed.Operator.product`.
+
+`qed.from_spin_model(path)` reads a spin-1/2 model from a `spin_model/1` model file, through the
+format's reference reader (the `spin_model` package): H, a symmetry hint from the file's lattice
+translations, and the model hash to store with results. See [`docs/model_file.md`](docs/model_file.md).
 
 `qed.input.lattice` generates the bonds: `chain`, `square`, `triangular`, `honeycomb`, `kagome`,
 `pyrochlore`, `from_neighbor_lists` and `from_cluster_file`. `qed.dssf` builds the
@@ -340,6 +345,7 @@ cmake/               build modules: BLAS, dependencies, pybind11, Catch2
 - [`docs/symmetry.md`](docs/symmetry.md): symmetries, sectors and labels.
 - [`docs/operators.md`](docs/operators.md): operators and their algebra.
 - [`docs/dynamics.md`](docs/dynamics.md): dynamical correlations.
+- [`docs/model_file.md`](docs/model_file.md): reading a `spin_model/1` model file.
 - API reference: [`docs/api/python.rst`](docs/api/python.rst) and [`docs/api/cpp.rst`](docs/api/cpp.rst).
   The site is built with `-DED_BUILD_DOCS=ON` and `cmake --build <build> --target sphinx`.
 - [`examples/`](examples/README.md): one runnable script per family of verbs.

@@ -5,7 +5,8 @@ records are S+ / S- / S^z products, replayed through ``Operator.add_one_body`` /
 ``add_two_body`` / ``add_three_body`` (one-body records first, then two-, then three-body, each
 in the order added); the four-site records of :meth:`HamiltonianBuilder.ring_exchange` and
 :meth:`HamiltonianBuilder.ss_ss` are products over ``+ - z u d`` (``u``, ``d`` the projectors on
-spin up / down) and go in through ``Operator.product`` after them.
+spin up / down) and, with the products of :meth:`HamiltonianBuilder.add_product`, go in through
+``Operator.product`` after them.
 
 Every bond method checks the whole call before it adds anything, so a refused call leaves the
 builder unchanged.
@@ -24,6 +25,7 @@ from .errors import InvalidRequest
 Op = _core.input.Op
 _OP_CODE = {Op.Sp: 0, Op.Sm: 1, Op.Sz: 2}
 _SP, _SM, _SZ = Op.Sp, Op.Sm, Op.Sz
+_PRODUCT_LETTERS = "+-zxyudI"  # the factors Operator.product reads
 
 
 def _site(x) -> int:
@@ -95,7 +97,7 @@ class HamiltonianBuilder:
         self._one: list = []  # (op, site, coeff)
         self._two: list = []  # (op_i, site_i, op_j, site_j, coeff)
         self._three: list = []  # (op_i, site_i, op_j, site_j, op_k, site_k, coeff)
-        self._long: list = []  # (ops string over +-zud, sites, coeff): four-site products
+        self._long: list = []  # (ops string, sites, coeff): products built by Operator.product
 
     # -- low-level records ----------------------------------------------------------------------
     @staticmethod
@@ -129,6 +131,28 @@ class HamiltonianBuilder:
         site_i, site_j, site_k, coeff = _site(site_i), _site(site_j), _site(site_k), complex(coeff)
         self._check("add_three_body", site_i, site_j, site_k)
         self._three.append((op_i, site_i, op_j, site_j, op_k, site_k, coeff))
+        return self
+
+    def add_product(self, ops: str, sites, coeff=1.0) -> "HamiltonianBuilder":
+        """Append ``coeff * O_0[sites[0]] O_1[sites[1]] ...``, the last factor acting first, on any
+        number of sites: one letter of ``ops`` per site, from ``+ - z x y u d I`` (S+, S-, S^z,
+        S^x, S^y, the projectors on spin up and down, the identity). Sites may repeat (the
+        spin-1/2 algebra is applied exactly), so ``add_product("I", [0], c)`` adds the constant c.
+        The term is built by :meth:`qed.Operator.product` when the operator is materialised."""
+        if not isinstance(ops, str):
+            raise TypeError(f"ops must be a string over '{_PRODUCT_LETTERS}', got {type(ops).__name__}")
+        sites = tuple(_site(s) for s in sites)
+        if not ops or len(ops) != len(sites):
+            raise InvalidRequest(
+                f"HamiltonianBuilder::add_product: one letter of ops per site ({len(ops)} letters, {len(sites)} sites)"
+            )
+        bad = sorted(set(ops) - set(_PRODUCT_LETTERS))
+        if bad:
+            raise InvalidRequest(
+                f"HamiltonianBuilder::add_product: unknown operator letter(s) {bad}; use '{_PRODUCT_LETTERS}'"
+            )
+        self._check("add_product", *sites)
+        self._long.append((ops, sites, complex(coeff)))
         return self
 
     def _in_range(self, pairs: list) -> list:

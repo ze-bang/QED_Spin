@@ -14,6 +14,7 @@ Python API reference (``qed``)
   :class:`MomentumFamily`;
 * the operator type :class:`Operator`, with the builders of :mod:`qed.input` and
   :mod:`qed.dssf`;
+* model files: :func:`from_spin_model` reads a ``spin_model/1`` file into a :class:`SpinModel`;
 * symmetry discovery: :func:`find_symmetries`, and the permutation helpers of
   :mod:`qed.symmetry`;
 * the errors of :mod:`qed.errors`.
@@ -84,6 +85,19 @@ Verbs
 .. autoclass:: qed.Transitions
 
 .. autoclass:: qed.Dynamics
+
+Model files
+-----------
+
+:func:`from_spin_model` reads a ``spin_model/1`` model file through the format's reference
+reader (the ``spin_model`` package, which must be importable) and returns a :class:`SpinModel`:
+the Hamiltonian, a :class:`Symmetry` hint from the file's translations, and the model hash to
+record with every result (docs/model_file.md).
+
+.. autofunction:: qed.from_spin_model
+
+.. autoclass:: qed.SpinModel
+   :members: builder, record, run, num_terms
 
 Families
 --------

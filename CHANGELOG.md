@@ -22,6 +22,14 @@
   outside (docs/susceptibility.md).
 - C++: `DynamicsSpec::static_moments` and `exact_max_dim`, `FtlmCrossIrrepOptions::static_moments`,
   `FtlmDynamicsTarget::outside`, `DynamicsCurves::exact_sources`. Existing calls are unchanged.
+- `qed.from_spin_model` reads a spin-1/2 model from a `spin_model/1` model file through the
+  format's reference reader (the `spin_model` package, an optional dependency). It returns a
+  `qed.SpinModel`: H with the file's constant included, a `HamiltonianBuilder` of the same terms, a
+  `qed.Symmetry` hint from the file's invariant translations, and the model hash, which `run` and
+  `record` attach to results (`result.model`). Spins other than 1/2, 64 sites or more and
+  infinite clusters are refused with the reason (docs/model_file.md).
+- `HamiltonianBuilder.add_product(ops, sites, coeff)` adds a product on any number of sites, as
+  `qed.Operator.product` builds it. Existing builder methods and numbers are unchanged.
 
 ## 2026-10-03 — 0.7.1: exact cluster momenta, pruning below the dense crossover
 
