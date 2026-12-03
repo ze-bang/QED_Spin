@@ -20,7 +20,7 @@ except ImportError:
 
 needs_reader = pytest.mark.skipif(sm is None, reason="the spin_model package (the reference reader) is not importable")
 
-DENSE_MAX_SITES = 10  # the dense checks here; the Fir acceptance run goes to 12
+DENSE_MAX_SITES = 10  # the dense checks here; the cluster acceptance run goes to 12
 MATRIX_TOL = 1e-12
 ENERGY_TOL = 1e-9
 
