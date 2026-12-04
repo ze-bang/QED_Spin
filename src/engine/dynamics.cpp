@@ -985,7 +985,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
     auto run_exact = [&](const Job& j) {
         const std::size_t ns = j.src->rd->reps.size();
         const auto ix = [](std::size_t k) { return static_cast<Eigen::Index>(k); };
-        DenseEigenpairs es;   // ascending; column m of es.vectors belongs to es.values[m]
+        DenseEigenpairs es; // ascending; column m of es.vectors belongs to es.values[m]
         {
             Eigen::MatrixXcd Hb = materialize(*j.src->H);
             es = dense_eigenpairs_inplace(Hb, ns);
@@ -996,7 +996,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
             Eigen::MatrixXcd MA, MB;
         };
         std::vector<Reached> rt(j.reaches.size());
-        double ref = es.values.front();   // the lowest level of the source and of every target
+        double ref = es.values.front(); // the lowest level of the source and of every target
         for (std::size_t q = 0; q < j.reaches.size(); ++q) {
             const auto& x = j.reaches[q];
             const std::size_t nt = x.t->rd->reps.size();
@@ -1007,7 +1007,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
             ref = std::min(ref, rt[q].e.values.front());
             auto elements = [&](const std::shared_ptr<const ed::ops::MaskedProgram>& prog) {
                 const CrossSectorMatVec op(prog, j.src->rd, x.t->rd);
-                Eigen::MatrixXcd img(ix(nt), ix(ns));   // column m: X|m> in the target basis
+                Eigen::MatrixXcd img(ix(nt), ix(ns)); // column m: X|m> in the target basis
                 std::vector<Complex> o(nt);
                 for (std::size_t m = 0; m < ns; ++m) {
                     std::fill(o.begin(), o.end(), Complex(0, 0));
@@ -1067,7 +1067,7 @@ DynamicsCurves dynamics(const ::Operator& H, const Spec& s, const std::vector<Pr
                         if (w == Complex(0, 0)) continue;
                         const double y = beta * std::abs(ev[n] - es.values[m]);
                         const double g = y > 0.0 ? -std::expm1(-y) / y : 1.0;
-                        const double lo = std::min(es.values[m], ev[n]) - ref;   // the lower level, >= 0
+                        const double lo = std::min(es.values[m], ev[n]) - ref; // the lower level, >= 0
                         const Complex k = (std::exp(-beta * lo) * beta * g) * w;
                         acc[0] += k;
                         if (outside) acc[1] += k;

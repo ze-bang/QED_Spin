@@ -385,7 +385,7 @@ FtlmDynamicsResult ftlm_dynamics_kernel(Backend& be, HSrc&& H_src, std::size_t d
                             const double lo = std::min(ritz[i], ritzS[j]), gap = std::abs(E_ij);
                             for (std::size_t it = 0; it < nT; ++it) {
                                 const double beta = 1.0 / temperatures[it], y = beta * gap;
-                                const double g = y > 0.0 ? -std::expm1(-y) / y : 1.0;   // g(0) = 1: K(0) = beta
+                                const double g = y > 0.0 ? -std::expm1(-y) / y : 1.0; // g(0) = 1: K(0) = beta
                                 const Complex w = (std::exp(-beta * (lo - out.smin)) * beta * g) * w_ij;
                                 acc[it * nW] += w;
                                 if (outside) acc[it * nW + 1] += w;
