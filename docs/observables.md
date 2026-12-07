@@ -105,6 +105,33 @@ Selection rules are exact zeros, not computed: momentum (O_q takes k to k − q)
 `raw=True` keeps the member-resolved amplitudes (`amplitudes(i, j)`). They depend on the members
 chosen: the solver's vector first, then its symmetry images.
 
+## One block of an operator
+
+`r.block_operator(O, level=i)` gives the symmetry block of `O` that holds level i as a
+matrix-vector product, `A.matvec(x)` = O x, in the sector basis the solver returned the level's
+vector in: `r.block_vector(i)` (normalised; the basis is orthonormal, so `np.vdot(u, A.matvec(v))`
+is ⟨u|O|v⟩). It works on a result from `qed.load_eigs`, which needs no H. The block is built once,
+as the reduced CSR `eigs` applies H with (`A.lane == "csr"`; `"walk"`, much slower, when the CSR
+does not fit `ED_SYM_SECTOR_CSR_BUDGET_GIB`), and freed with `A`. `A.build_seconds`, `A.nnz`,
+`A.csr_bytes`, `A.applies` and `A.apply_seconds` size and time it.
+
+`O` must map the block to itself: commute with the block's site permutations, be invariant under
+the global spin flip in a spin-flip sector, and conserve S^z (or its parity) where the block fixes
+it. Other operators are refused. `O` need not be Hermitian. For linear solves on stored
+eigenvectors, wrap it for scipy:
+
+```python
+from scipy.sparse.linalg import LinearOperator, cg
+A, v, E = r.block_operator(H, level=n), r.block_vector(n), r.levels[n].energy
+b = r.block_operator(dH, level=n).matvec(v); b -= v * np.vdot(v, b)       # (1 - |v><v|) dH v
+shifted = LinearOperator(A.shape, matvec=lambda x: A.matvec(x) - E * x.ravel() + v * np.vdot(v, x),
+                         dtype=A.dtype)                                    # H - E_n + |v><v|
+phi, info = cg(shifted, b)   # (H - E_n) phi = b on the complement of v; for the lowest level n
+```
+
+Under `total_spin` the block is the S^z sector the tower was solved in, without the projection onto
+the tower.
+
 ## Dynamics on families
 
 `qed.dynamics(H, family.fourier("cluster"), omega)` gives S(q, ω) at every cluster momentum,

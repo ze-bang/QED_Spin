@@ -225,6 +225,9 @@ public:
     /// Walk the first `applies` applies before building the reduced CSR: an operator applied once
     /// or twice (a spin tower's S^2 certifying a few vectors) does not pay for a build.
     void defer_csr(std::uint64_t applies) noexcept { defer_csr_ = applies; }
+    /// Choose and build the representation the applies use now, as the first apply would (the
+    /// reduced CSR when it fits): for a caller that times the build apart from the applies.
+    void prepare() const { ensure_lane_(); }
     /// A 1-dim sector: the device CSR, else the device walk. A sector of an irrep of dimension > 1:
     /// its reduced CSR, built on the host (as either lane would on its first apply) and uploaded --
     /// a device kernel exactly when that CSR fits the block's budget and the device CSR budget.

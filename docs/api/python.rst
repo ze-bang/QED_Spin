@@ -121,7 +121,10 @@ Every result carries ``diagnostics``, a list of ``(code, message)`` pairs for th
 the run took.
 
 .. autoclass:: qed.EigResult
-   :members: vectors, expect, correlations, matrix_element, save, momentum, irrep_characters
+   :members: vectors, expect, correlations, matrix_element, block_vector, block_operator, save, momentum, irrep_characters
+
+.. autoclass:: qed.BlockOperator
+   :members: matvec, as_linear_operator
 
 .. autoclass:: qed.SpectrumResult
    :members: momentum, irrep_characters

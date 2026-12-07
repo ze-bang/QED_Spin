@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `EigResult.block_operator(O, level)` gives the symmetry block of an operator that holds a level as
+  a matrix-vector product (`qed.BlockOperator`: `matvec`, `dim`, `dtype`, `shape`,
+  `as_linear_operator()` for scipy) in the sector basis of the level's stored vector, which
+  `EigResult.block_vector(level)` returns. Built once as the reduced CSR `eigs` uses; works on
+  loaded results. `O` must commute with the block's symmetries (refused otherwise). C++:
+  `ed::sectors::BlockOperator` (include/ed/sectors/expect.h). Existing calls are unchanged.
 - `qed.eigs(max_iter=)` sets each block's Krylov iteration budget (matrix-vector products);
   `None` keeps the lane defaults (`EigsOptions::max_iter` in include/ed/sectors/sectors.h).
   Raise it when nearly degenerate low levels leave blocks uncertified (the ConvergenceError says so).

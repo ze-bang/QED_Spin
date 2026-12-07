@@ -8,9 +8,84 @@ from typing import Optional
 import numpy as np
 
 from .. import _core, _log
-from ..errors import EmptySelection, InvalidRequest
+from ..errors import EmptySelection, InvalidRequest, Unsupported
 from . import _device
 from .symmetry import Labelled, Symmetry
+
+
+class BlockOperator:
+    """One symmetry block of an operator ``O`` as a matrix-vector product, in the sector basis of a
+    level's stored vector: made by :meth:`EigResult.block_operator`, whose docstring says which ``O``
+    it accepts.
+
+    ``dim``: the number of basis states, the length of :meth:`EigResult.block_vector`; ``dtype``:
+    complex128; ``shape``: ``(dim, dim)``. :meth:`matvec` returns ``O x`` in the same coordinates and
+    normalisation as the stored vector (the basis is orthonormal, so ``np.vdot(u, A.matvec(v))`` is
+    ``<u|O|v>``). ``scipy.sparse.linalg.LinearOperator(A.shape, matvec=A.matvec, dtype=A.dtype)``
+    (or :meth:`as_linear_operator`) hands it to scipy's Krylov solvers.
+
+    The block is built once, when the object is made: ``lane`` is ``"csr"`` (the reduced CSR the
+    eigensolve applies H with), ``"walk"`` (the CSR-free gather, when the CSR does not fit the CSR
+    budget, ``ED_SYM_SECTOR_CSR_BUDGET_GIB``, default 0.55 x the free memory; much slower) or
+    ``"gpu-gather"``. ``nnz`` and ``csr_bytes`` size the CSR, ``build_seconds`` its build;
+    ``applies`` and ``apply_seconds`` count the applies so far. The memory is freed with the object;
+    it does not hold on to the :class:`EigResult`.
+    """
+
+    dtype = np.dtype(np.complex128)
+
+    def __init__(self, raw, level: int):
+        self._raw = raw
+        self.level = int(level)
+
+    @property
+    def dim(self) -> int:
+        return int(self._raw.dim)
+
+    @property
+    def shape(self) -> tuple:
+        return (self.dim, self.dim)
+
+    @property
+    def lane(self) -> str:
+        return str(self._raw.lane)
+
+    @property
+    def nnz(self) -> int:
+        return int(self._raw.nnz)
+
+    @property
+    def csr_bytes(self) -> int:
+        return int(self._raw.csr_bytes)
+
+    @property
+    def build_seconds(self) -> float:
+        return float(self._raw.build_seconds)
+
+    @property
+    def applies(self) -> int:
+        return int(self._raw.applies)
+
+    @property
+    def apply_seconds(self) -> float:
+        return float(self._raw.apply_seconds)
+
+    def matvec(self, x) -> np.ndarray:
+        """``O x`` for a vector ``x`` of ``dim`` entries (shape ``(dim,)`` or ``(dim, 1)``, any numeric
+        dtype): a new complex128 array of shape ``(dim,)``."""
+        x = np.asarray(x)
+        if x.ndim not in (1, 2) or x.shape[0] != self.dim or (x.ndim == 2 and x.shape[1] != 1):
+            raise InvalidRequest(f"BlockOperator.matvec: x must have shape ({self.dim},), got {x.shape}")
+        return self._raw.apply(np.ascontiguousarray(x.reshape(-1), dtype=np.complex128))
+
+    def as_linear_operator(self):
+        """A ``scipy.sparse.linalg.LinearOperator`` of shape ``(dim, dim)`` that applies :meth:`matvec`."""
+        from scipy.sparse.linalg import LinearOperator
+
+        return LinearOperator(self.shape, matvec=self.matvec, dtype=self.dtype)
+
+    def __repr__(self) -> str:
+        return f"BlockOperator(level={self.level}, dim={self.dim}, lane={self.lane!r}, nnz={self.nnz})"
 
 
 @dataclass
@@ -31,6 +106,8 @@ class EigResult(Labelled):
     ``device="gpu"`` no Krylov solve runs on the host: a block that cannot run on the device
     raises :class:`qed.errors.DeviceUnsupported` (or :class:`qed.errors.ResourceLimit` when it
     does not fit); small blocks may be solved densely there.
+    :meth:`block_vector` returns a level's vector in the sector basis it was solved in, and
+    :meth:`block_operator` an operator's block in that basis as a matrix-vector product.
     ``time_reversal``: the antiunitary map that folded a returned level -- ``"K"`` (complex
     conjugation, a real H), ``"theta"`` (time reversal, an H that is not real) -- or None when no
     returned level was folded; each level's ``fold`` names its own.
@@ -103,6 +180,43 @@ class EigResult(Labelled):
         if not isinstance(O, _core.Operator):
             raise InvalidRequest(f"matrix_element: O must be a qed.Operator, got {type(O).__name__}")
         return complex(self._raw.matrix_element(O, int(i), int(j)))
+
+    def _level_with_vector(self, level, what: str) -> int:
+        level = int(level)
+        if not 0 <= level < len(self.levels):
+            raise IndexError(f"{what}: level {level} is not in 0..{len(self.levels) - 1}")
+        if self.levels[level].vector < 0:
+            raise InvalidRequest(f"{what}: levels[{level}] has no vector: call qed.eigs(..., vectors=True)")
+        return level
+
+    def block_vector(self, level: int) -> np.ndarray:
+        """The vector the solver returned for ``levels[level]``, in the sector basis it was solved in:
+        a normalised complex128 copy, the coordinates :meth:`block_operator` acts on (the partner
+        :meth:`matrix_element` reads, not the expanded multiplet of :meth:`vectors`)."""
+        level = self._level_with_vector(level, "block_vector")
+        return np.asarray(self._raw.block_vector(level))
+
+    def block_operator(self, O, level: int, device: str = "cpu") -> BlockOperator:
+        """``O`` on the symmetry block of ``levels[level]``, as a :class:`BlockOperator`: a
+        matrix-vector product in the sector basis of :meth:`block_vector`, built once (the reduced
+        CSR ``eigs`` applies H with) and applied as often as needed -- for linear solves and Krylov
+        methods on stored eigenvectors, e.g. ``(E_n - H) phi = (1 - |v><v|) dH v`` by conjugate
+        gradients. With ``O = H``, ``A.matvec(r.block_vector(i))`` is ``E_i r.block_vector(i)``.
+
+        ``O`` (a :class:`qed.Operator` on the same sites, not necessarily Hermitian) must map the
+        block to itself: commute with every site permutation of the block's symmetry group, be
+        invariant under the global spin flip when the block is a spin-flip sector, conserve S^z
+        when the block has a fixed number of up spins and its parity in a parity half. Anything else
+        raises :class:`qed.errors.InvalidRequest`, since the block's rows would drop what ``O``
+        sends elsewhere. Under ``total_spin`` the block is the S^z sector the tower was solved in
+        (no projection onto the tower). Works on a result from :func:`load_eigs`, which needs no H.
+        ``device``: ``"cpu"`` only (the host lane)."""
+        if not isinstance(O, _core.Operator):
+            raise InvalidRequest(f"block_operator: O must be a qed.Operator, got {type(O).__name__}")
+        if device != "cpu":
+            raise Unsupported(f"block_operator: only device='cpu' (the host lane), got device={device!r}")
+        level = self._level_with_vector(level, "block_operator")
+        return BlockOperator(self._raw.block_operator(O, level), level)
 
     def save(self, path) -> None:
         """Write the result to an ``.npz`` file: the levels with their block labels, the

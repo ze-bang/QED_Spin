@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace py = pybind11;
@@ -529,7 +530,52 @@ void bind_sectors(py::module_& m) {
                 py::gil_scoped_release nogil;
                 return sec::matrix_element(r, O, i, j);
             },
-            py::arg("O"), py::arg("i"), py::arg("j"), "<v_i|O|v_j> between the vectors of levels i and j.");
+            py::arg("O"), py::arg("i"), py::arg("j"), "<v_i|O|v_j> between the vectors of levels i and j.")
+        .def(
+            "block_vector",
+            [](const sec::EigsResult& r, std::size_t level) {
+                if (level >= r.levels.size()) throw std::out_of_range("block_vector: level index");
+                const auto& L = r.levels[level];
+                if (L.vector < 0) throw ed::InvalidRequest("block_vector: the level has no vector");
+                return to_array(r.vectors[static_cast<std::size_t>(L.vector)].amplitudes);
+            },
+            py::arg("level"), "A copy of the level's vector in the sector basis it was solved in.")
+        .def(
+            "block_operator",
+            [](const sec::EigsResult& r, const ::Operator& O, std::size_t level) {
+                std::unique_ptr<sec::BlockOperator> A;
+                {
+                    py::gil_scoped_release nogil;
+                    A = std::make_unique<sec::BlockOperator>(r, O, level);
+                }
+                return A;
+            },
+            py::arg("O"), py::arg("level"), "O on the sector basis of the level's vector (built now).");
+
+    py::class_<sec::BlockOperator>(s, "BlockOperator")
+        .def_property_readonly("dim", &sec::BlockOperator::dim)
+        .def_property_readonly("lane", &sec::BlockOperator::lane)
+        .def_property_readonly("nnz", &sec::BlockOperator::nnz)
+        .def_property_readonly("csr_bytes", &sec::BlockOperator::csr_bytes)
+        .def_property_readonly("build_seconds", &sec::BlockOperator::build_seconds)
+        .def_property_readonly("applies", &sec::BlockOperator::applies)
+        .def_property_readonly("apply_seconds", &sec::BlockOperator::apply_seconds)
+        .def(
+            "apply",
+            [](const sec::BlockOperator& A,
+               const py::array_t<std::complex<double>, py::array::c_style | py::array::forcecast>& x) {
+                if (x.ndim() != 1 || static_cast<std::size_t>(x.shape(0)) != A.dim())
+                    throw ed::InvalidRequest("BlockOperator.apply: x is not a vector of dim entries");
+                py::array_t<std::complex<double>> y(static_cast<py::ssize_t>(A.dim()));
+                const std::complex<double>* in = x.data();
+                std::complex<double>* out = y.mutable_data();
+                {
+                    py::gil_scoped_release nogil;
+                    A.apply(in, out);
+                }
+                return y;
+            },
+            py::arg("x"), "O x: a new complex128 vector.");
 
     py::class_<sec::SpectrumResult>(s, "SpectrumResult")
         .def_readonly("levels", &sec::SpectrumResult::levels)

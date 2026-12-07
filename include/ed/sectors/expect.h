@@ -28,10 +28,17 @@
 // algebra, and the averaged operators are deduplicated before the sweep: pairs related by a
 // symmetry average to the same operator (up to a factor), so a family of n operators costs about
 // n^2 / |G| operators, not n^2. expect() itself goes through the same evaluator.
+//
+// BlockOperator: one symmetry block of an operator O as a matrix-vector product, in the sector basis
+// of a returned vector -- built once, applied to any vector of that basis (linear solves, Krylov
+// methods on stored eigenvectors). O must map the block to itself.
 // =============================================================================
 
 #include <ed/sectors/sectors.h>
 
+#include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace ed::sectors {
@@ -45,6 +52,46 @@ namespace ed::sectors {
 /// index out of range throws std::out_of_range; O on another number of sites or with a
 /// non-finite coefficient, or a level without a vector, throws ed::InvalidRequest.
 [[nodiscard]] Complex matrix_element(const EigsResult& r, const ::Operator& O, std::size_t i, std::size_t j);
+
+/// O on the sector basis of the vector the solver returned for levels[level] of `r` (the basis
+/// matrix_element() reads and EigsResult files store): out = O in for any vector of that basis, in
+/// the same coordinates and normalisation as the level's amplitudes (the basis is orthonormal).
+/// Built once -- the reduced CSR the eigensolve applies H with, when it fits the CSR budget
+/// (csr_policy.h, ED_SYM_SECTOR_CSR_BUDGET_GIB), else the CSR-free walk -- then applied as often as
+/// needed; its memory goes with the last copy. It shares the basis with `r` (a basis without a fast
+/// representative lookup, as a loaded result holds it, is copied with one) and does not use `r`
+/// afterwards.
+///
+/// O must map the block to itself: commute with every element of the basis's group (its site
+/// permutations and, in a sector of the spin flip, the global flip), conserve S^z in a sector of
+/// fixed n_up and the parity of S^z in a parity half; else ed::InvalidRequest. O need not be
+/// Hermitian. Under a total-spin restriction the block is the S^z sector the tower was solved in
+/// (no projection onto the tower). A level index out of range throws std::out_of_range; O on
+/// another number of sites or with a non-finite coefficient, or a level without a vector, throws
+/// ed::InvalidRequest. Host only.
+class BlockOperator {
+public:
+    BlockOperator(const EigsResult& r, const ::Operator& O, std::size_t level);
+
+    /// The number of basis states: the length of the level's vector.
+    [[nodiscard]] std::size_t dim() const;
+    /// out = O in, each of dim() entries; in and out must not overlap.
+    void apply(const Complex* in, Complex* out) const;
+    /// How apply() runs: "csr" (the reduced CSR), "walk" (the CSR-free gather: the CSR did not fit
+    /// its budget) or "gpu-gather" (a device kernel on host vectors, when no CSR fits).
+    [[nodiscard]] std::string lane() const;
+    /// The reduced CSR's entries and bytes (0 without one), and the seconds its build took.
+    [[nodiscard]] std::uint64_t nnz() const;
+    [[nodiscard]] std::uint64_t csr_bytes() const;
+    [[nodiscard]] double build_seconds() const;
+    /// apply() calls so far, and their total seconds.
+    [[nodiscard]] std::uint64_t applies() const;
+    [[nodiscard]] double apply_seconds() const;
+
+private:
+    struct Impl;
+    std::shared_ptr<const Impl> impl_;
+};
 
 /// Many quantities from one sweep: out[level] lists <X> for every X in `singles`, then, for each
 /// pair request in order, <A_a^dag B_b> (B_b acts first) at a * B.size() + b -- each multiplet-

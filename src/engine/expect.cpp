@@ -14,8 +14,12 @@
 #include <cmath>
 #include <exception>
 #include <map>
+#include <memory>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <tuple>
+#include <vector>
 
 namespace ed::sectors {
 
@@ -305,6 +309,92 @@ Complex matrix_element(const EigsResult& r, const ::Operator& O, std::size_t i, 
     return ed::ops::orbit_matrix_element(ed::ops::compile_operator(O.canonical()), src, tgt, ket.amplitudes,
                                          bra.amplitudes);
 }
+
+namespace {
+
+// O maps the sector `b` (the basis of level L's vector) to itself: it commutes with every element of
+// b's group -- a site permutation, times the global flip where its mask is set -- and keeps what the
+// sector fixes of S^z. Otherwise the reduced rows would drop or misplace what O sends out of the block.
+void require_block_invariant(const ::Operator& O, const ed::symmetry::RepSectorData& b, const Level& L) {
+    const ed::ops::MaskedOperator& o = O.canonical();
+    const int n = b.n_sites;
+    const std::uint64_t all_sites = n >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << n) - 1;
+    std::set<std::vector<int>> checked;
+    bool flips = false;
+    for (int g = 0; g < b.group_size; ++g) {
+        const auto first = b.perms_flat.begin() + static_cast<std::ptrdiff_t>(g) * n;
+        std::vector<int> perm(first, first + n);
+        if (checked.insert(perm).second && !ed::ops::commutes_with_permutation(o, perm))
+            throw ed::InvalidRequest("block_operator: O does not commute with the level's symmetry group");
+        const std::uint64_t mask = b.flip_masks.empty() ? 0 : b.flip_masks[static_cast<std::size_t>(g)];
+        if (mask != 0 && mask != all_sites) throw ed::Unsupported("block_operator: a partial spin flip");
+        flips = flips || mask != 0;
+    }
+    const ed::ops::SzContent c = ed::ops::sz_content(o);
+    if (b.n_up >= 0 && c != ed::ops::SzContent::U1)
+        throw ed::InvalidRequest("block_operator: the block has a fixed number of up spins, and O changes S^z");
+    if (b.n_up < 0 && L.tag.sz_parity >= 0 && c == ed::ops::SzContent::None)
+        throw ed::InvalidRequest("block_operator: the block has one S^z parity, and O changes the parity");
+    if ((flips || L.tag.flip_parity >= 0) && !ed::ops::flip_invariant(o))
+        throw ed::InvalidRequest("block_operator: the block is a spin-flip sector, and O is not flip invariant");
+}
+
+}  // namespace
+
+struct BlockOperator::Impl {
+    std::shared_ptr<const RepSectorMatVec> op;
+};
+
+BlockOperator::BlockOperator(const EigsResult& r, const ::Operator& O, std::size_t level) {
+    detail::validate_environment("block_operator");
+    if (level >= r.levels.size()) throw std::out_of_range("block_operator: level index");
+    if (static_cast<int>(O.getNumBits()) != r.n_sites)
+        throw ed::InvalidRequest("block_operator: the operator acts on " + std::to_string(O.getNumBits())
+                                 + " sites, the levels on " + std::to_string(r.n_sites));
+    if (!std::isfinite(O.canonical().l1_norm()))
+        throw ed::InvalidRequest("block_operator: the operator has a coefficient that is not finite (NaN or inf)");
+    const Level& L = r.levels[level];
+    if (L.vector < 0) throw ed::InvalidRequest("block_operator: the level has no vector (solve with vectors)");
+    std::shared_ptr<const ed::symmetry::RepSectorData> basis = r.vectors[static_cast<std::size_t>(L.vector)].basis;
+    require_block_invariant(O, *basis, L);
+    // ED_NUMA_PIN_THREADS, as every verb.
+    ed::parallel::pin_omp_threads_once();
+    // The rows look every target up among the representatives. A basis the eigensolve built carries
+    // its permutation table and a fast lookup; one restored from a file has the table only, and a
+    // copy gets the rank buckets (the representatives, their norms and their order are unchanged).
+    const bool fast = basis->has_rank_table() || basis->has_two_level() || !basis->bucket_off.empty();
+    if (basis->perm_lut_data.empty() || !fast) {
+        auto copy = std::make_shared<ed::symmetry::RepSectorData>(*basis);
+        copy->build_perm_lut();
+        copy->build_buckets();
+        basis = std::move(copy);
+    }
+    auto op = std::make_shared<RepSectorMatVec>(O, std::move(basis));
+    op->prepare();
+    auto impl = std::make_shared<Impl>();
+    impl->op = std::move(op);
+    impl_ = std::move(impl);
+}
+
+std::size_t BlockOperator::dim() const { return impl_->op->dim(); }
+
+void BlockOperator::apply(const Complex* in, Complex* out) const { impl_->op->apply(in, out, impl_->op->dim()); }
+
+std::string BlockOperator::lane() const {
+    const RepSectorMatVec& op = *impl_->op;
+    if (op.csr_engaged()) return "csr";
+    return op.gpu_engaged() ? "gpu-gather" : "walk";
+}
+
+std::uint64_t BlockOperator::nnz() const { return impl_->op->csr_nnz(); }
+
+std::uint64_t BlockOperator::csr_bytes() const { return impl_->op->csr_bytes(); }
+
+double BlockOperator::build_seconds() const { return impl_->op->build_seconds(); }
+
+std::uint64_t BlockOperator::applies() const { return impl_->op->applies(); }
+
+double BlockOperator::apply_seconds() const { return impl_->op->apply_seconds(); }
 
 TransitionAmplitudes transition_amplitudes(const EigsResult& ri, const Spec& si,
                                            const std::vector<std::size_t>& initial, const EigsResult& rf,

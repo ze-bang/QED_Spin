@@ -2,7 +2,7 @@
 every symmetry block of H through one engine."""
 
 from .dynamics import DynamicsResult, dynamics
-from .eigs import EigResult, eigs, load_eigs
+from .eigs import BlockOperator, EigResult, eigs, load_eigs
 from .measure import (
     CorrelationResult,
     Correlations,
@@ -28,6 +28,7 @@ __all__ = [
     "Symmetry",
     "eigs",
     "EigResult",
+    "BlockOperator",
     "load_eigs",
     "measure",
     "MeasureResult",

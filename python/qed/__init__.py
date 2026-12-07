@@ -12,7 +12,8 @@ block by block on the CPU or a GPU:
 * :func:`susceptibility` -- the static (isothermal) susceptibility from the same poles;
 * :func:`measure` -- equal-time quantities of the lowest levels in one pass: one-point values
   (:func:`expect`) and pair correlations (:func:`correlations`) of operators or
-  :class:`Family` index axes, with :meth:`EigResult.matrix_element` between levels.
+  :class:`Family` index axes, with :meth:`EigResult.matrix_element` between levels and
+  :meth:`EigResult.block_operator` (an operator's symmetry block as a matrix-vector product).
 
 Operators come from :class:`qed.input.HamiltonianBuilder` or :class:`qed.Operator`, or from a
 ``spin_model/1`` model file through :func:`from_spin_model`.
@@ -123,6 +124,7 @@ def _check_environment() -> None:
 _check_environment()
 
 from ._verbs import (  # noqa: E402
+    BlockOperator,
     CorrelationResult,
     Correlations,
     Dynamics,
@@ -165,6 +167,7 @@ __all__ = [
     "Symmetry",
     "eigs",
     "EigResult",
+    "BlockOperator",
     "load_eigs",
     "spectrum",
     "SpectrumResult",
