@@ -51,7 +51,7 @@ def check_schema(a: dict, model) -> None:
             assert t["reasons"] == [] and t["engine"] in ENGINES[task]
             c = t["cost"]
             assert c["core_hours"] is None
-            assert 0 < c["memory_gb_min"] <= c["memory_gb"] and math.isfinite(c["memory_gb"])
+            assert set(c) == {"core_hours", "memory_gb"} and 0 < c["memory_gb"] and math.isfinite(c["memory_gb"])
         else:
             assert t["reasons"] and t["engine"] is None and t["cost"] is None
         for verdict in t.get("engines", {}).values():
@@ -151,7 +151,6 @@ def test_refusals_give_the_reason_from_spin_model(doc, cluster):
 def test_a_memory_limit_refuses_with_the_numbers():
     doc = sm.examples.document("xxz_chain")
     free = qed.support(doc)
-    least = {t: free["tasks"][t]["cost"]["memory_gb_min"] for t in ENGINES}
     tight = qed.support(doc, max_memory_gb=1e-3)
     check_schema(tight, sm.load(doc))
     largest = free["sectors"]["largest_block"]
@@ -162,12 +161,19 @@ def test_a_memory_limit_refuses_with_the_numbers():
         assert re.search(r"\d", t["reasons"][0]) and str(task) in t["reasons"][0]
         assert all(not v["can"] for v in t.get("engines", {}).values())
     assert f"{largest:,} states" in tight["tasks"]["ground_state"]["reasons"][0]
-    # Between the least and the default memory the task runs, on leaner lanes, within the limit.
+    # At a task's memory_gb its engine is kept, with the same cost; just below, that engine is refused
+    # (the task takes a cheaper engine within the limit, or is refused).
     for task in ENGINES:
-        limit = least[task] + 0.001  # memory_gb_min is rounded to 0.001
-        t = qed.support(doc, max_memory_gb=limit)["tasks"][task]
-        assert t["can"], (task, t["reasons"])
-        assert t["cost"]["memory_gb"] <= round(limit, 3) + 1e-3
+        t0 = free["tasks"][task]
+        need = t0["cost"]["memory_gb"]
+        at = qed.support(doc, max_memory_gb=need + 0.001)["tasks"][task]  # memory_gb is rounded to 0.001
+        assert at["can"] and at["engine"] == t0["engine"] and at["cost"] == t0["cost"], (task, at)
+        below = qed.support(doc, max_memory_gb=need - 0.002)["tasks"][task]
+        assert below["engine"] != t0["engine"], (task, below)
+        if below["can"]:
+            assert below["cost"]["memory_gb"] <= need - 0.001 + 1e-9
+        else:
+            assert len(below["reasons"]) == 1 and "max_memory_gb" in below["reasons"][0]
     roomy = qed.support(doc, max_memory_gb=1e6)
     assert all(roomy["tasks"][t] == free["tasks"][t] for t in ENGINES)
 

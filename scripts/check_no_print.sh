@@ -11,6 +11,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ALLOW=(
   include/ed/core/log.h        # the stream sink itself
+  python/qed/support.py        # the command line python -m qed.support: its output is the answer
 )
 excl=()
 for f in "${ALLOW[@]}"; do excl+=(-e "^${f}:"); done

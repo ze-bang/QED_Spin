@@ -5,8 +5,8 @@
 - `qed.support(model, max_memory_gb=None)` answers "can QED_Spin run this `spin_model/1` model?"
   as a `support/1` document: for each of the tasks `ground_state`, `spectrum`, `thermodynamics`,
   `dynamics`, `quench` and `classical_order`, can or cannot, the engine, the memory a job needs
-  from the symmetry blocks the engine would build and its memory budget rules (`memory_gb` for the
-  default lanes, `memory_gb_min` for the leanest), or the reasons.
+  from the symmetry blocks the engine would build and its memory budget rules (`memory_gb`, the job
+  memory for the default lanes), or the reasons.
   A model `from_spin_model` refuses is refused with the same sentence. Also
   `python -m qed.support MODEL.json` (docs/model_file.md). `git archive` now writes the commit into
   `qed/_commit.py`. Existing calls are unchanged.

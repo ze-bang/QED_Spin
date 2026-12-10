@@ -98,7 +98,7 @@ a = qed.support("model.json")                     # anything from_spin_model tak
 a = qed.support("model.json", max_memory_gb=64)   # refuse a task that cannot fit in 64 GB
 a["tasks"]["ground_state"]
 # {"can": True, "engine": "eigs",
-#  "cost": {"core_hours": None, "memory_gb": 3.1, "memory_gb_min": 0.9}, "reasons": []}
+#  "cost": {"core_hours": None, "memory_gb": 3.1}, "reasons": []}
 ```
 
 From a shell, `python -m qed.support model.json [--max-memory-gb 64] [--cluster '{"L": [6, 6], "bc": "periodic"}']`
@@ -121,11 +121,10 @@ it refuses is refused for every task with the same sentence, and a file the read
 | `sectors` | QED_Spin's own addition, for spin-1/2 models: the symmetry blocks the estimate counted: `n_sites`, `hilbert_dim` (2^N), `sz` (`"U1"`, `"parity"` or `"none"`: what H conserves along z), `translations` (the size of the translation group of `SpinModel.symmetry`), `spin_flip`, `time_reversal` (`"K"`, `"theta"` or null), `blocks` (the blocks solved), `largest_block` (its states), `row_entries` (mean nonzeros per row of H) |
 
 `cost` holds `memory_gb`, the memory to give the job for the engine's default (fastest) lanes,
-capped at `max_memory_gb` when that is given; `memory_gb_min`, the least memory the engine runs the
-task in, without the stored operator matrices and kept Krylov vectors it drops by itself in a
-smaller job (it then runs slower); and `core_hours`, null (no time estimate yet). Both are job
-sizes: the run's peak memory stays below them. GB here means 2^30 bytes, as a Slurm `--mem`
-request counts it.
+and `core_hours`, null (no time estimate yet). `memory_gb` is a job size: the run's peak memory
+stays below it. In a smaller job the engine drops to slower lanes by itself (no stored operator
+matrices, no kept Krylov vectors), but how much less memory it then needs is not estimated, so a
+smaller job is not promised to run. GB here means 2^30 bytes, as a Slurm `--mem` request counts it.
 
 ### Tasks and engines
 
@@ -139,9 +138,9 @@ request counts it.
 | `classical_order` | never | QED_Spin is a quantum method |
 
 The first four are "can" for every model `from_spin_model` reads (spin 1/2, fewer than 64 sites,
-a finite cluster). With `max_memory_gb` an engine is refused when even its least memory exceeds the
+a finite cluster). With `max_memory_gb` an engine is refused when its `memory_gb` exceeds the
 limit, with the numbers in the reason; the task then takes its next engine that fits, or is
-refused with the reason of its leanest engine. Without a limit only the model decides, so check
+refused with the reason of its cheapest engine. Without a limit only the model decides, so check
 `memory_gb` before submitting a large cluster.
 
 ### How the memory is estimated
@@ -177,13 +176,14 @@ block. A job needs:
   vectors while they fit in half of it; a working set may use 90% of it; and a quarter of it is
   left to the caches (the blocks `eigs` estimates before solving, the orbit-table registry).
 
-`memory_gb_min` leaves out the stored H, the kept Lanczos vectors and all but one orbit table, and
-solves one dense block at a time. In a job larger than `memory_gb` the caches grow with the free
-memory (up to a quarter of it), so the measured peak grows too: `eigs` keeps the blocks it has
-estimated, and the dense engines queue up to 16 GB of matrices. The estimate assumes the CPU
-lanes and the engine's default memory settings (`ED_SYM_SECTOR_CSR_BUDGET_GIB` and the other
-variables of `qed.debug_env()` unset); it does not count `device="gpu"`, thermal observables
+In a job of `memory_gb` the measured peak was 0.3 to 0.7 of it (chains, square and kagome
+clusters of 24 to 30 sites; the dense engines lowest, as they count the full queue), so the
+estimate errs high, by up to a factor of three (nearly four for the dense engines). In a job
+larger than `memory_gb` the caches grow with the free memory (up to a quarter of it), so the
+measured peak grows too: `eigs` keeps the blocks it has estimated, and the dense engines queue up
+to 16 GB of matrices. The estimate assumes
+the CPU lanes and the engine's default memory settings (`ED_SYM_SECTOR_CSR_BUDGET_GIB` and the
+other variables of `qed.debug_env()` unset); it does not count `device="gpu"`, thermal observables
 (FTLM then keeps every Krylov vector), the probe's own stored matrix in `dynamics`, or a point
 group passed as `sym=`. A frustrated model can need more Lanczos steps than 150; the engine then
-keeps what fits and replays the rest. The estimate is meant to size a job, within about a factor
-of two.
+keeps what fits and replays the rest.

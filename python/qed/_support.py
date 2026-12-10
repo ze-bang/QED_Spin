@@ -15,13 +15,10 @@ engine's own estimate (``qed._core.footprint``, include/ed/core/footprint.h).
 
 from __future__ import annotations
 
-import argparse
 import functools
 import itertools
-import json
 import math
 import subprocess
-import sys
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -313,12 +310,12 @@ def _fp(path: str, dim: int, **shape) -> float:
 
 
 class _Memory:
-    """The memory a job needs for each task, in bytes: (default, least). Default: the job memory under
-    which the engine's own budget rules admit its fastest lanes (the stored reduced CSR, the kept
-    Lanczos basis, a full dense queue); least: the memory it still runs in, on the row walk with
-    the recurrence replayed and one dense block at a time, which the engine falls back to on its
-    own in a smaller job (slower). Both leave the quarter of the free memory the engine's caches may
-    take (eigs's pruning stars, the orbit-table registry), and the RAM guard's tenth."""
+    """The memory a job needs for each task, in bytes: the job memory under which the engine's own
+    budget rules admit its default, fastest lanes (the stored reduced CSR, the kept Lanczos basis, a
+    full dense queue), leaving the quarter of the free memory the engine's caches may take (eigs's
+    pruning stars, the orbit-table registry) and the RAM guard's tenth. In a smaller job the engine
+    drops to slower lanes by itself; how much less it then needs is not estimated (at 28 and 30
+    sites, jobs sized for those lanes' own data ran out of memory)."""
 
     def __init__(self, s: Sectors):
         self.s = s
@@ -328,82 +325,70 @@ class _Memory:
             rank = 4.0 * math.comb(n, key) if isinstance(key, int) else 0.0
             tables.append(_ORBIT * orbits + (rank if rank <= _RANK_TABLE_MAX else 0.0))
         tables.sort(reverse=True)
-        self.tables = (sum(tables[:_TABLES_KEPT]), tables[0])
+        self.tables = sum(tables[:_TABLES_KEPT])
 
-    def _job(self, default: float, least: float) -> tuple:
-        """(default, least) job memories from the bytes the costliest block needs on each."""
-        d = _BASE + self.tables[0] + default / _CACHES
-        return d, min(d, _BASE + self.tables[1] + least / _CACHES)  # a real lane can undercut the least complex one
+    def _job(self, need: float) -> float:
+        """The job memory from the bytes the costliest block needs."""
+        return _BASE + self.tables + need / _CACHES
 
-    def _operator(self, dim: int) -> tuple:
-        """(with the reduced CSR, without): the block's basis data and its stored H."""
-        data = _STATE * dim
-        return data + dim * (_CSR_ROW + _CSR_ENTRY * self.s.row_entries), data
+    def _operator(self, dim: int) -> float:
+        """A block's basis data and its stored H."""
+        return _STATE * dim + dim * (_CSR_ROW + _CSR_ENTRY * self.s.row_entries)
 
     def _admit(self, dim: int, reserve: float) -> float:
         """The free memory under which a block's reduced CSR is built: its basis data, then the CSR
         budget's charge (7 bytes an entry) and the solver's reserve within 0.55 of the rest."""
         return _STATE * dim + (_CSR_CHARGE * self.s.row_entries * dim + reserve) / _CSR_SHARE
 
-    def _worst(self, cost) -> tuple:
-        """The task's (default, least) job memory: the costliest solved block under
-        ``cost(block) -> (default, least)``."""
-        costs = [cost(b) for b in self.s.solved]
-        return self._job(max(c[0] for c in costs), max(c[1] for c in costs))
+    def _worst(self, cost) -> float:
+        """The task's job memory: the costliest solved block under ``cost(block) -> bytes``."""
+        return self._job(max(cost(b) for b in self.s.solved))
 
-    def ground_state(self) -> tuple:
+    def ground_state(self) -> float:
         """``qed.eigs(H, 1, vectors=True)``: per block a dense solve with vectors, or the certified
         ground-state vector keeping its Lanczos basis while that fits in half the free memory
         (replaying it above 2^22 states)."""
 
         def cost(b):
-            op, bare = self._operator(b.dim)
+            op = self._operator(b.dim)
             if b.dim <= _EIGS_DENSE_MAX:
-                w = _fp("dense_vectors", b.dim)
-                return (op + w) / _GUARD, (bare + w) / _GUARD
+                return (op + _fp("dense_vectors", b.dim)) / _GUARD
             lane = 0.5 if b.real else 1.0  # a real block runs on 8-byte vectors
             kept = min(_GS_STEPS, b.dim) if b.dim <= _GS_KEPT_MAX_DIM else 0
             ws = lane * _fp("gs_kept", b.dim, krylov=kept)
-            default = max((op + ws) / _GUARD, self._admit(b.dim, 16.0 * _EIGS_VECTORS * b.dim))
+            need = max((op + ws) / _GUARD, self._admit(b.dim, 16.0 * _EIGS_VECTORS * b.dim))
             if kept:
-                default = max(default, op + 2.0 * ws)
-            return default, (bare + _fp("gs_two_pass", b.dim)) / _GUARD
+                need = max(need, op + 2.0 * ws)
+            return need
 
         return self._worst(cost)
 
-    def dense(self) -> tuple:
+    def dense(self) -> float:
         """Every eigenvalue of every block (``qed.spectrum``, ``qed.thermal(method="exact")``): the
         dense queue holds as many block matrices as fit in 16 GiB or a quarter of the free memory
-        (default: the full queue; least: one block at a time)."""
+        (counted full)."""
         blocks = self.s.solved
         mats = [_fp("dense_values", b.dim) for b in blocks]
-        top = max(mats)
         op = max(self._operator(b.dim) for b in blocks)
         queue = min(sum(mats), _DENSE_QUEUE)
-        default = _BASE + self.tables[0] + op[0] + max(top / _GUARD, queue)
-        least = _BASE + self.tables[1] + (op[1] + top / _GUARD) / _CACHES
-        return default, min(default, least)
+        return _BASE + self.tables + op + max(max(mats) / _GUARD, queue)
 
-    def lowest_per_block(self, levels: int = SPECTRUM_LEVELS) -> tuple:
+    def lowest_per_block(self, levels: int = SPECTRUM_LEVELS) -> float:
         """``qed.eigs(H, per_block=levels)``: thick-restart Krylov-Schur on every block."""
         keep = levels + max(levels // 2, 8)
 
         def cost(b):
-            op, bare = self._operator(b.dim)
+            op = self._operator(b.dim)
             if b.dim <= _EIGS_DENSE_MAX:
-                w = _fp("dense_values", b.dim)
-                return (op + w) / _GUARD, (bare + w) / _GUARD
+                return (op + _fp("dense_values", b.dim)) / _GUARD
             lane = 0.5 if b.real else 1.0
             ws = lane * _fp("krylov_schur", b.dim, krylov=2 * keep + 20, k=levels)
             reserve = 16.0 * b.dim * (3 * levels + 30)
-            return (
-                max((op + ws) / _GUARD, self._admit(b.dim, reserve)),
-                (bare + _fp("krylov_schur", b.dim, krylov=keep + 2, k=levels)) / _GUARD,
-            )
+            return max((op + ws) / _GUARD, self._admit(b.dim, reserve))
 
         return self._worst(cost)
 
-    def sampled(self, path: str) -> tuple:
+    def sampled(self, path: str) -> float:
         """``qed.thermal(method="ftlm" / "mtpq")``: a block of 2^16 states or more alone with every
         thread, one sample's vectors at a time, while the smaller blocks wait with their bases; then
         those run together, one thread each, with their stored H."""
@@ -414,24 +399,20 @@ class _Memory:
         pool = [b.dim for b in self.s.solved if b.dim < _POOL_MAX_DIM]
         held = _STATE * sum(pool)
         working = sum(sorted((ws(d) for d in pool), reverse=True)[:_POOL_THREADS])
-        default = (sum(self._operator(d)[0] for d in pool) + working) / _GUARD
-        least = (held + working) / _GUARD
+        need = (sum(self._operator(d) for d in pool) + working) / _GUARD
         for d in {b.dim for b in self.s.solved if b.dim >= _POOL_MAX_DIM}:
-            op, bare = self._operator(d)
+            op = self._operator(d)
             w = _fp(path, d)
-            default = max(default, held + max((op + w) / _GUARD, self._admit(d, w)))
-            least = max(least, held + (bare + w) / _GUARD)
-        return self._job(default, least)
+            need = max(need, held + max((op + w) / _GUARD, self._admit(d, w)))
+        return self._job(need)
 
-    def dynamics(self) -> tuple:
+    def dynamics(self) -> float:
         """``qed.dynamics(H, O, omega)`` at T = 0: the ground-state solve, then per target momentum
         sector a continued fraction (the probe's image of the ground state and three Lanczos vectors)."""
-        gs = self.ground_state()
         t = self.s.momentum_max
-        op, bare = self._operator(t)
+        op = self._operator(t)
         cf = _fp("gs_two_pass", t) + 16.0 * self.s.largest
-        d, m = self._job(max((op + cf) / _GUARD, self._admit(t, cf)), (bare + cf) / _GUARD)
-        return max(gs[0], d), max(gs[1], m)
+        return max(self.ground_state(), self._job(max((op + cf) / _GUARD, self._admit(t, cf))))
 
 
 # ---- the answer ---------------------------------------------------------------------------------------------
@@ -467,33 +448,32 @@ def _cannot(reason: str) -> dict:
     return {"can": False, "engine": None, "cost": None, "reasons": [reason]}
 
 
-def _verdict(task: str, engine: str, estimate: tuple, limit: Optional[float], largest: int) -> tuple:
-    """(answer, reason or None) for one engine: refused when even its least memory exceeds ``limit``."""
-    default, least = estimate
-    if limit is not None and least > limit:
+def _verdict(task: str, engine: str, need: float, limit: Optional[float], largest: int) -> tuple:
+    """(answer, reason or None) for one engine: refused when the memory of its default lanes exceeds
+    ``limit``."""
+    if limit is not None and need > limit:
         reason = (
-            f"{task} by the {engine} engine needs at least {least / GIB:.3g} GB here (the largest symmetry "
+            f"{task} by the {engine} engine needs {need / GIB:.3g} GB here (the largest symmetry "
             f"block has {largest:,} states), more than max_memory_gb = {limit / GIB:g}"
         )
         return None, reason
-    job = default if limit is None else min(default, limit)
-    cost = {"core_hours": None, "memory_gb": _gb(job), "memory_gb_min": _gb(least)}
+    cost = {"core_hours": None, "memory_gb": _gb(need)}
     return {"can": True, "engine": engine, "cost": cost, "reasons": []}, None
 
 
 def _choose(task: str, options: list, limit: Optional[float], largest: int) -> dict:
-    """The first engine of ``options`` ([(engine, estimate)], preferred first) that fits; refused with
-    the reason of the leanest one when none does. ``engines`` gives every option's verdict."""
-    answer, verdicts, leanest = None, {}, None
-    for engine, estimate in options:
-        a, reason = _verdict(task, engine, estimate, limit, largest)
+    """The first engine of ``options`` ([(engine, bytes)], preferred first) that fits; refused with
+    the reason of the cheapest one when none does. ``engines`` gives every option's verdict."""
+    answer, verdicts, cheapest = None, {}, None
+    for engine, need in options:
+        a, reason = _verdict(task, engine, need, limit, largest)
         verdicts[engine] = {"can": a is not None, "reason": reason or ""}
         if a is not None and answer is None:
             answer = a
-        if leanest is None or estimate[1] < leanest[0]:
-            leanest = (estimate[1], reason)
+        if cheapest is None or need < cheapest[0]:
+            cheapest = (need, reason)
     if answer is None:
-        answer = _cannot(leanest[1])
+        answer = _cannot(cheapest[1])
     if len(options) > 1:
         answer["engines"] = verdicts
     return answer
@@ -514,18 +494,18 @@ def support(model, max_memory_gb: Optional[float] = None, *, cluster: Optional[d
 
     ``model``: anything :func:`qed.from_spin_model` takes (a path, a JSON string, a dict or a
     ``spin_model.Model``), with ``cluster`` as there. ``max_memory_gb``: the memory the run may use
-    (GB of 2^30 bytes); a task whose least memory exceeds it is refused with the numbers. Without
-    it, only the model decides.
+    (GB of 2^30 bytes); a task whose engines all need more is refused with the numbers. Without it,
+    only the model decides.
 
     Returns a dict: ``schema`` ("support/1"), ``code``, ``version``, ``commit``, ``model_hash``,
     ``spin_model_version``, and ``tasks``, which gives each of ``ground_state``, ``spectrum``,
     ``thermodynamics``, ``dynamics``, ``quench`` and ``classical_order`` as ``{"can", "engine",
     "cost", "reasons"}``. A "can" names its engine (``eigs``; ``spectrum`` or ``eigs``; ``exact``,
     ``ftlm`` or ``mtpq``; ``dynamics``) and its ``cost``: ``memory_gb`` (the memory to give the job
-    for the engine's default, fastest lanes, at most ``max_memory_gb``), ``memory_gb_min`` (the least
-    it runs in, on slower lanes) and ``core_hours`` (None: no estimate). A task with several engines
-    also lists each one's verdict in ``engines``. A "cannot" gives one sentence per obstacle in
-    ``reasons``. ``sectors`` summarises the symmetry blocks the estimate counted (spin-1/2 models only).
+    for the engine's default, fastest lanes) and ``core_hours`` (None: no estimate). A task with
+    several engines also lists each one's verdict in ``engines``. A "cannot" gives one sentence per
+    obstacle in ``reasons``. ``sectors`` summarises the symmetry blocks the estimate counted (spin-1/2
+    models only).
 
     A model :func:`qed.from_spin_model` refuses is refused for every task with its reason. A file
     the reader refuses raises :class:`qed.errors.InvalidRequest`, as there.
@@ -564,25 +544,3 @@ def support(model, max_memory_gb: Optional[float] = None, *, cluster: Optional[d
     out["tasks"] = {t: tasks[t] for t in TASKS}
     return out
 
-
-def main(argv: Optional[list] = None) -> int:
-    """``python -m qed.support MODEL.json [--max-memory-gb X] [--cluster JSON]``: print the answer."""
-    p = argparse.ArgumentParser(
-        prog="python -m qed.support",
-        description="Print QED_Spin's support/1 answer (can it run each task, with which engine and memory) "
-        "for a spin_model/1 model file.",
-    )
-    p.add_argument("model", help="the model file, or '-' to read the document from standard input")
-    p.add_argument("--max-memory-gb", type=float, default=None, help="refuse tasks that need more (GB of 2^30 bytes)")
-    p.add_argument("--cluster", default=None, help="a JSON object replacing a lattice-form file's cluster")
-    a = p.parse_args(argv)
-    try:
-        source = sys.stdin.read() if a.model == "-" else a.model
-        cluster = None if a.cluster is None else json.loads(a.cluster)
-        answer = support(source, a.max_memory_gb, cluster=cluster)
-    except (ValueError, ImportError, OSError) as e:  # InvalidRequest is a ValueError
-        print(f"python -m qed.support: {e}", file=sys.stderr)
-        return 2
-    json.dump(answer, sys.stdout, indent=2)
-    sys.stdout.write("\n")
-    return 0
