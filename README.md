@@ -136,6 +136,8 @@ assert H.is_hermitian()
 `qed.from_spin_model(path)` reads a spin-1/2 model from a `spin_model/1` model file, through the
 format's reference reader (the `spin_model` package): H, a symmetry hint from the file's lattice
 translations, and the model hash to store with results. See [`docs/model_file.md`](docs/model_file.md).
+`qed.support(path)` says, task by task, whether QED_Spin can run such a model, with which engine and
+how much memory (also `python -m qed.support path`).
 
 `qed.input.lattice` generates the bonds: `chain`, `square`, `triangular`, `honeycomb`, `kagome`,
 `pyrochlore`, `from_neighbor_lists` and `from_cluster_file`. `qed.dssf` builds the

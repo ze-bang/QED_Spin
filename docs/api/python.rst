@@ -99,6 +99,11 @@ record with every result (docs/model_file.md).
 .. autoclass:: qed.SpinModel
    :members: builder, record, run, num_terms
 
+:func:`support` says whether QED_Spin can run such a model, task by task, with which engine and
+how much memory, as a ``support/1`` document (also ``python -m qed.support MODEL.json``).
+
+.. autofunction:: qed.support
+
 Families
 --------
 

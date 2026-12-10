@@ -86,3 +86,89 @@ reason, for:
 
 Every term kind of the format (products of any length, exchange matrices, fields, single-ion
 terms, scalar chirality, Hermitian-conjugate shortcuts, local frames) is read for spin 1/2.
+
+## Can QED_Spin run it? `qed.support`
+
+`qed.support` answers the question a planner asks every code before it runs anything: can QED_Spin
+do this task on this model, with which engine, and with how much memory. The answer is one
+`support/1` document, the shape shared by the codes that read `spin_model/1` files:
+
+```python
+a = qed.support("model.json")                     # anything from_spin_model takes; cluster= as there
+a = qed.support("model.json", max_memory_gb=64)   # refuse a task that cannot fit in 64 GB
+a["tasks"]["ground_state"]
+# {"can": True, "engine": "eigs",
+#  "cost": {"core_hours": None, "memory_gb": 3.1, "memory_gb_min": 0.9}, "reasons": []}
+```
+
+From a shell, `python -m qed.support model.json [--max-memory-gb 64] [--cluster '{"L": [6, 6], "bc": "periodic"}']`
+prints the same document as JSON (`-` reads the file from standard input). A file the reader
+refuses exits with status 2 and its reason on standard error.
+
+The answer takes the same path as a real call: the model is read by `from_spin_model`, so a model
+it refuses is refused for every task with the same sentence, and a file the reader refuses raises
+`qed.errors.InvalidRequest` as there. Nothing is diagonalised and no symmetry block is built.
+
+### The answer
+
+| field | meaning |
+|---|---|
+| `schema` | `"support/1"` |
+| `code`, `version`, `commit` | `"QED_Spin"`, `qed.__version__`, and the commit of this copy of QED_Spin: written into `qed/_commit.py` by `git archive`, else read from git in a checkout (suffix `-dirty` with uncommitted changes to tracked files), else `"unknown"` |
+| `model_hash`, `spin_model_version` | the model hash and the reader's version |
+| `tasks` | one entry per task below: `can` (true or false), `engine` (the engine a "can" uses, else null), `cost` (below, null for a "cannot"), `reasons` (one sentence per obstacle; empty for a "can") |
+| `tasks[...]["engines"]` | for a task with several engines, each engine's own verdict: `{"can", "reason"}` (`reason` empty for a "can") |
+| `sectors` | QED_Spin's own addition, for spin-1/2 models: the symmetry blocks the estimate counted: `n_sites`, `hilbert_dim` (2^N), `sz` (`"U1"`, `"parity"` or `"none"`: what H conserves along z), `translations` (the size of the translation group of `SpinModel.symmetry`), `spin_flip`, `time_reversal` (`"K"`, `"theta"` or null), `blocks` (the blocks solved), `largest_block` (its states), `row_entries` (mean nonzeros per row of H) |
+
+`cost` holds `memory_gb`, the estimated peak memory at the engine's default (fastest) settings,
+capped at `max_memory_gb` when that is given; `memory_gb_min`, the least memory the engine runs the
+task in, without the stored operator matrices and kept Krylov vectors it drops by itself when a job
+has less memory (it then runs slower); and `core_hours`, null (no time estimate yet). GB here means
+2^30 bytes, as a Slurm `--mem` request counts it.
+
+### Tasks and engines
+
+| task | engine | the call it stands for |
+|---|---|---|
+| `ground_state` | `eigs` | `qed.eigs(m.H, 1, vectors=True, sym=m.symmetry)`: the lowest level and its vector, for correlations |
+| `spectrum` | `spectrum` while every block has at most 8192 states, else `eigs` | `qed.spectrum(m.H)` (every level of every block), or `qed.eigs(m.H, per_block=4)` (the four lowest levels of every block) |
+| `thermodynamics` | `exact` while every block has at most 8192 states, else `ftlm`; `mtpq` also listed | `qed.thermal(m.H, T, method=...)` |
+| `dynamics` | `dynamics` | `qed.dynamics(m.H, O, omega)` at T = 0 (S(q, ω) and other spectra) |
+| `quench` | never | QED_Spin has no real-time evolution |
+| `classical_order` | never | QED_Spin is a quantum method |
+
+The first four are "can" for every model `from_spin_model` reads (spin 1/2, fewer than 64 sites,
+a finite cluster). With `max_memory_gb` an engine is refused when even its least memory exceeds the
+limit, with the numbers in the reason; the task then takes its next engine that fits, or is
+refused with the reason of its leanest engine. Without a limit only the model decides, so check
+`memory_gb` before submitting a large cluster.
+
+### How the memory is estimated
+
+The estimate counts the symmetry blocks the engine builds for `SpinModel.symmetry`, without
+building any: per subspace (every Sz sector, an Sz-parity half, or the full space) and per
+momentum of the translation group, Burnside's count of the states, split by the spin flip where
+H has it and the subspace is its own image; of each Sz and -Sz pair, and of each pair of opposite
+momenta that time reversal relates, one block is solved. A test checks these blocks against the
+blocks the engine solves. The peak is then the sum of:
+
+- the process: the interpreter with numpy, `qed` and `spin_model` loaded (about 0.35 GB);
+- the orbit tables of the largest subspaces (10 bytes an orbit; the eight newest are kept) and
+  their rank tables (4 bytes a state of the Sz sector, when that is at most 0.5 GB);
+- the costliest block: its basis (about 24 bytes a state), its stored H (8 bytes a row and
+  6 bytes a nonzero; the nonzeros per row come from H's terms), and the task's working set from
+  the engine's own estimate (`include/ed/core/footprint.h`):
+  - `ground_state`: up to 150 kept Lanczos vectors (8 bytes an entry on a real block) up to
+    2^22 states, the replayed recurrence above; a block of at most 1600 states, dense with vectors;
+  - `spectrum` and `exact`: 24 bytes a matrix entry, with as many blocks queued at once as fit in
+    16 GB; `eigs` with `per_block=4`: a thick-restart Krylov-Schur cycle;
+  - `ftlm` and `mtpq`: one sample's five vectors;
+  - `dynamics`: the ground state, then per target momentum sector its basis, stored H, five
+    vectors and the ground state.
+
+`memory_gb_min` leaves out the stored H, the kept Lanczos vectors and all but one orbit table, and
+queues one dense block at a time. The estimate assumes the CPU lanes and the engine's default
+memory settings (`ED_SYM_SECTOR_CSR_BUDGET_GIB` and the other variables of `qed.debug_env()`
+unset); it does not count `device="gpu"`, thermal observables (FTLM then keeps every Krylov
+vector), or a point group passed as `sym=`. It is meant to size a job, within about a factor of
+two.

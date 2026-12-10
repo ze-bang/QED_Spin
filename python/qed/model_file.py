@@ -183,6 +183,14 @@ def from_spin_model(source, cluster: Optional[dict] = None) -> SpinModel:
     :class:`qed.errors.Unsupported` with the reason. No term is dropped: every canonical term of
     the reader goes into H.
     """
+    sm, model, report = _load(source, cluster)
+    _refuse_unsupported(model)
+    return SpinModel(model, report, str(sm.__version__), str(sm.commit()))
+
+
+def _load(source, cluster: Optional[dict]) -> tuple:
+    """``(spin_model, model, report)``: the reader, the expanded and checked ``spin_model.Model`` and
+    its checks, or InvalidRequest with the reader's reason (shared by :func:`qed.support`)."""
     sm = _reader()
     try:
         if isinstance(source, sm.Model):
@@ -196,5 +204,4 @@ def from_spin_model(source, cluster: Optional[dict] = None) -> SpinModel:
         report = sm.check(model)
     except sm.ModelError as e:
         raise InvalidRequest(f"from_spin_model: the model file is refused by its reader: {e}") from e
-    _refuse_unsupported(model)
-    return SpinModel(model, report, str(sm.__version__), str(sm.commit()))
+    return sm, model, report
