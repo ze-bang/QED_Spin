@@ -162,7 +162,7 @@ def test_a_memory_limit_refuses_with_the_numbers():
         assert re.search(r"\d", t["reasons"][0]) and str(task) in t["reasons"][0]
         assert all(not v["can"] for v in t.get("engines", {}).values())
     assert f"{largest:,} states" in tight["tasks"]["ground_state"]["reasons"][0]
-    # Between the least and the default peak the task runs, on leaner lanes, within the limit.
+    # Between the least and the default memory the task runs, on leaner lanes, within the limit.
     for task in ENGINES:
         limit = least[task] + 0.001  # memory_gb_min is rounded to 0.001
         t = qed.support(doc, max_memory_gb=limit)["tasks"][task]

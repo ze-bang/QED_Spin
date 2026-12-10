@@ -120,11 +120,12 @@ it refuses is refused for every task with the same sentence, and a file the read
 | `tasks[...]["engines"]` | for a task with several engines, each engine's own verdict: `{"can", "reason"}` (`reason` empty for a "can") |
 | `sectors` | QED_Spin's own addition, for spin-1/2 models: the symmetry blocks the estimate counted: `n_sites`, `hilbert_dim` (2^N), `sz` (`"U1"`, `"parity"` or `"none"`: what H conserves along z), `translations` (the size of the translation group of `SpinModel.symmetry`), `spin_flip`, `time_reversal` (`"K"`, `"theta"` or null), `blocks` (the blocks solved), `largest_block` (its states), `row_entries` (mean nonzeros per row of H) |
 
-`cost` holds `memory_gb`, the estimated peak memory at the engine's default (fastest) settings,
+`cost` holds `memory_gb`, the memory to give the job for the engine's default (fastest) lanes,
 capped at `max_memory_gb` when that is given; `memory_gb_min`, the least memory the engine runs the
-task in, without the stored operator matrices and kept Krylov vectors it drops by itself when a job
-has less memory (it then runs slower); and `core_hours`, null (no time estimate yet). GB here means
-2^30 bytes, as a Slurm `--mem` request counts it.
+task in, without the stored operator matrices and kept Krylov vectors it drops by itself in a
+smaller job (it then runs slower); and `core_hours`, null (no time estimate yet). Both are job
+sizes: the run's peak memory stays below them. GB here means 2^30 bytes, as a Slurm `--mem`
+request counts it.
 
 ### Tasks and engines
 
@@ -150,25 +151,39 @@ building any: per subspace (every Sz sector, an Sz-parity half, or the full spac
 momentum of the translation group, Burnside's count of the states, split by the spin flip where
 H has it and the subspace is its own image; of each Sz and -Sz pair, and of each pair of opposite
 momenta that time reversal relates, one block is solved. A test checks these blocks against the
-blocks the engine solves. The peak is then the sum of:
+blocks the engine solves.
 
-- the process: the interpreter with numpy, `qed` and `spin_model` loaded (about 0.35 GB);
+The engine adapts to the memory a job has: it stores a block's H only when its budget admits it,
+keeps Lanczos vectors only while they fit, and fills spare memory with caches. The estimate
+follows the engine's own rules (`docs/architecture.md`, "Memory budgets") for the costliest
+block. A job needs:
+
+- the process: the interpreter with numpy, `qed` and `spin_model` loaded (about 0.2 GB);
 - the orbit tables of the largest subspaces (10 bytes an orbit; the eight newest are kept) and
   their rank tables (4 bytes a state of the Sz sector, when that is at most 0.5 GB);
-- the costliest block: its basis (about 24 bytes a state), its stored H (8 bytes a row and
-  6 bytes a nonzero; the nonzeros per row come from H's terms), and the task's working set from
+- for the costliest block, its basis (about 24 bytes a state), its stored H (8 bytes a row and
+  6 bytes a nonzero; the nonzeros per row come from H's terms) and the task's working set from
   the engine's own estimate (`include/ed/core/footprint.h`):
   - `ground_state`: up to 150 kept Lanczos vectors (8 bytes an entry on a real block) up to
     2^22 states, the replayed recurrence above; a block of at most 1600 states, dense with vectors;
   - `spectrum` and `exact`: 24 bytes a matrix entry, with as many blocks queued at once as fit in
     16 GB; `eigs` with `per_block=4`: a thick-restart Krylov-Schur cycle;
-  - `ftlm` and `mtpq`: one sample's five vectors;
+  - `ftlm` and `mtpq`: one sample's five vectors; blocks below 2^16 states wait with their bases
+    and then run together, one thread each (64 threads assumed);
   - `dynamics`: the ground state, then per target momentum sector its basis, stored H, five
-    vectors and the ground state.
+    vectors and the ground state;
+- room for the engine's rules: a stored H is built only when its charge (7 bytes a nonzero) and
+  the solver's reserve fit in 0.55 of the free memory; the ground-state vector keeps its Lanczos
+  vectors while they fit in half of it; a working set may use 90% of it; and a quarter of it is
+  left to the caches (the blocks `eigs` estimates before solving, the orbit-table registry).
 
 `memory_gb_min` leaves out the stored H, the kept Lanczos vectors and all but one orbit table, and
-queues one dense block at a time. The estimate assumes the CPU lanes and the engine's default
-memory settings (`ED_SYM_SECTOR_CSR_BUDGET_GIB` and the other variables of `qed.debug_env()`
-unset); it does not count `device="gpu"`, thermal observables (FTLM then keeps every Krylov
-vector), or a point group passed as `sym=`. It is meant to size a job, within about a factor of
-two.
+solves one dense block at a time. In a job larger than `memory_gb` the caches grow with the free
+memory (up to a quarter of it), so the measured peak grows too: `eigs` keeps the blocks it has
+estimated, and the dense engines queue up to 16 GB of matrices. The estimate assumes the CPU
+lanes and the engine's default memory settings (`ED_SYM_SECTOR_CSR_BUDGET_GIB` and the other
+variables of `qed.debug_env()` unset); it does not count `device="gpu"`, thermal observables
+(FTLM then keeps every Krylov vector), the probe's own stored matrix in `dynamics`, or a point
+group passed as `sym=`. A frustrated model can need more Lanczos steps than 150; the engine then
+keeps what fits and replays the rest. The estimate is meant to size a job, within about a factor
+of two.

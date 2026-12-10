@@ -2,7 +2,7 @@
 
 :func:`support` answers the question a planner asks every code before it runs anything, in the
 shared ``support/1`` shape (docs/model_file.md, "Can QED_Spin run it?"): for each of six tasks,
-whether QED_Spin can do it on this model, with which engine, a peak-memory estimate, or the reasons
+whether QED_Spin can do it on this model, with which engine, the memory a job needs, or the reasons
 it cannot.
 
 The answer takes the same path as a real call. The model is read by :func:`qed.from_spin_model`,
@@ -51,18 +51,26 @@ DENSE_MAX_DIM = 8192  # the largest block for which spectrum and thermodynamics 
 SPECTRUM_LEVELS = 4  # the levels per block of the spectrum task's Krylov engine (eigs per_block)
 GIB = float(1 << 30)  # memory_gb counts 2^30 bytes, as Slurm's --mem does
 
-# The memory model (docs/model_file.md, "How the memory is estimated"). Peak = the process (_BASE)
-# + the orbit tables + the largest per-block cost of the task. Bytes per state or per entry.
-_BASE = 0.35 * GIB  # the interpreter with numpy, qed and spin_model loaded, and H built
+# The memory model (docs/model_file.md, "How the memory is estimated"): the memory a job needs, from
+# the process (_BASE), the orbit tables, and the costliest block under the engine's own budget rules
+# (docs/architecture.md, "Memory budgets"). Bytes per state or per entry.
+_BASE = 0.2 * GIB  # the interpreter with numpy, qed and spin_model loaded, and H built (0.18 GiB measured)
 _STATE = 24.0  # a block's representatives (8), norms (8) and lookup (about 8)
 _ORBIT = 10.0  # an orbit-table entry: the representative and its stabiliser id
 _CSR_ROW = 8.0  # the reduced CSR (docs/architecture.md): a row pointer ...
-_CSR_ENTRY = 6.0  # ... and a 4-byte column with a 1-2 byte dictionary id per entry
+_CSR_ENTRY = 6.0  # ... and a 4-byte column with a 1-2 byte dictionary id per entry (5-5.5 measured)
+_CSR_CHARGE = 7.0  # the CSR budget charges 7 bytes an entry ...
+_CSR_SHARE = 0.55  # ... within 0.55 x the free RAM, less the solver's reserve (ED_SYM_SECTOR_CSR_BUDGET_GIB)
+_EIGS_VECTORS = 6  # the reserve of an eigs block for one level: 16 bytes x dim x 6 (x (3k + 30) for k levels)
+_GUARD = 0.9  # the RAM guard refuses a working set above 90% of the free RAM
+_CACHES = 0.75  # the caches (eigs's pruning stars, the orbit-table registry) take up to a quarter of the free RAM
 _RANK_TABLE_MAX = 0.5 * GIB  # ED_SYM_REP_RANKTABLE_BUDGET_GIB: the shared rank table, C(N, n_up) int32
 _TABLES_KEPT = 8  # the orbit-table registry
 _DENSE_QUEUE = 16 * GIB  # the host dense queue (or a quarter of the free RAM)
 _EIGS_DENSE_MAX = 1600  # eigs's dense crossover for k <= 10
 _THERMAL_DENSE_MAX = 512  # thermal's sampled methods solve blocks up to this densely
+_POOL_MAX_DIM = 1 << 16  # sampled thermal blocks below this run together, one thread each (kHostPoolMaxDim)
+_POOL_THREADS = 64  # the threads assumed for that pool
 _GS_STEPS = 150  # Lanczos steps of the ground-state vector, all kept while the block allows it
 _GS_KEPT_MAX_DIM = 1 << 22  # above this, the ground-state vector replays its recurrence instead
 
@@ -305,10 +313,12 @@ def _fp(path: str, dim: int, **shape) -> float:
 
 
 class _Memory:
-    """Peak bytes per task: (default, least). Default: the engine's
-    fastest lanes, given the memory they ask for; least: operators applied without a stored matrix
-    and Krylov vectors replayed rather than kept, which the engine falls back to on its own when the
-    job has less memory (slower)."""
+    """The memory a job needs for each task, in bytes: (default, least). Default: the job memory under
+    which the engine's own budget rules admit its fastest lanes (the stored reduced CSR, the kept
+    Lanczos basis, a full dense queue); least: the memory it still runs in, on the row walk with
+    the recurrence replayed and one dense block at a time, which the engine falls back to on its
+    own in a smaller job (slower). Both leave the quarter of the free memory the engine's caches may
+    take (eigs's pruning stars, the orbit-table registry), and the RAM guard's tenth."""
 
     def __init__(self, s: Sectors):
         self.s = s
@@ -320,44 +330,59 @@ class _Memory:
         tables.sort(reverse=True)
         self.tables = (sum(tables[:_TABLES_KEPT]), tables[0])
 
-    def _fixed(self, default: float, least: float) -> tuple:
-        d = _BASE + self.tables[0] + default
-        return d, min(d, _BASE + self.tables[1] + least)  # a real lane can undercut the least complex one
+    def _job(self, default: float, least: float) -> tuple:
+        """(default, least) job memories from the bytes the costliest block needs on each."""
+        d = _BASE + self.tables[0] + default / _CACHES
+        return d, min(d, _BASE + self.tables[1] + least / _CACHES)  # a real lane can undercut the least complex one
 
     def _operator(self, dim: int) -> tuple:
         """(with the reduced CSR, without): the block's basis data and its stored H."""
         data = _STATE * dim
         return data + dim * (_CSR_ROW + _CSR_ENTRY * self.s.row_entries), data
 
+    def _admit(self, dim: int, reserve: float) -> float:
+        """The free memory under which a block's reduced CSR is built: its basis data, then the CSR
+        budget's charge (7 bytes an entry) and the solver's reserve within 0.55 of the rest."""
+        return _STATE * dim + (_CSR_CHARGE * self.s.row_entries * dim + reserve) / _CSR_SHARE
+
     def _worst(self, cost) -> tuple:
-        """The task's (default, least) peak: the costliest solved block under ``cost(block) -> (default, least)``."""
+        """The task's (default, least) job memory: the costliest solved block under
+        ``cost(block) -> (default, least)``."""
         costs = [cost(b) for b in self.s.solved]
-        return self._fixed(max(c[0] for c in costs), max(c[1] for c in costs))
+        return self._job(max(c[0] for c in costs), max(c[1] for c in costs))
 
     def ground_state(self) -> tuple:
         """``qed.eigs(H, 1, vectors=True)``: per block a dense solve with vectors, or the certified
-        ground-state vector keeping its Lanczos basis (replaying it above 2^22 states)."""
+        ground-state vector keeping its Lanczos basis while that fits in half the free memory
+        (replaying it above 2^22 states)."""
 
         def cost(b):
             op, bare = self._operator(b.dim)
             if b.dim <= _EIGS_DENSE_MAX:
                 w = _fp("dense_vectors", b.dim)
-                return op + w, bare + w
+                return (op + w) / _GUARD, (bare + w) / _GUARD
             lane = 0.5 if b.real else 1.0  # a real block runs on 8-byte vectors
             kept = min(_GS_STEPS, b.dim) if b.dim <= _GS_KEPT_MAX_DIM else 0
-            return op + lane * _fp("gs_kept", b.dim, krylov=kept), bare + _fp("gs_two_pass", b.dim)
+            ws = lane * _fp("gs_kept", b.dim, krylov=kept)
+            default = max((op + ws) / _GUARD, self._admit(b.dim, 16.0 * _EIGS_VECTORS * b.dim))
+            if kept:
+                default = max(default, op + 2.0 * ws)
+            return default, (bare + _fp("gs_two_pass", b.dim)) / _GUARD
 
         return self._worst(cost)
 
     def dense(self) -> tuple:
         """Every eigenvalue of every block (``qed.spectrum``, ``qed.thermal(method="exact")``): the
-        dense queue holds as many block matrices as fit in 16 GiB (one larger block alone)."""
+        dense queue holds as many block matrices as fit in 16 GiB or a quarter of the free memory
+        (default: the full queue; least: one block at a time)."""
         blocks = self.s.solved
         mats = [_fp("dense_values", b.dim) for b in blocks]
         top = max(mats)
         op = max(self._operator(b.dim) for b in blocks)
-        queued = min(sum(mats), max(_DENSE_QUEUE, top))
-        return self._fixed(queued + op[0], top + op[1])
+        queue = min(sum(mats), _DENSE_QUEUE)
+        default = _BASE + self.tables[0] + op[0] + max(top / _GUARD, queue)
+        least = _BASE + self.tables[1] + (op[1] + top / _GUARD) / _CACHES
+        return default, min(default, least)
 
     def lowest_per_block(self, levels: int = SPECTRUM_LEVELS) -> tuple:
         """``qed.eigs(H, per_block=levels)``: thick-restart Krylov-Schur on every block."""
@@ -367,24 +392,36 @@ class _Memory:
             op, bare = self._operator(b.dim)
             if b.dim <= _EIGS_DENSE_MAX:
                 w = _fp("dense_values", b.dim)
-                return op + w, bare + w
+                return (op + w) / _GUARD, (bare + w) / _GUARD
             lane = 0.5 if b.real else 1.0
+            ws = lane * _fp("krylov_schur", b.dim, krylov=2 * keep + 20, k=levels)
+            reserve = 16.0 * b.dim * (3 * levels + 30)
             return (
-                op + lane * _fp("krylov_schur", b.dim, krylov=2 * keep + 20, k=levels),
-                bare + _fp("krylov_schur", b.dim, krylov=keep + 2, k=levels),
+                max((op + ws) / _GUARD, self._admit(b.dim, reserve)),
+                (bare + _fp("krylov_schur", b.dim, krylov=keep + 2, k=levels)) / _GUARD,
             )
 
         return self._worst(cost)
 
     def sampled(self, path: str) -> tuple:
-        """``qed.thermal(method="ftlm" / "mtpq")``: per block one sample's vectors at a time."""
+        """``qed.thermal(method="ftlm" / "mtpq")``: a block of 2^16 states or more alone with every
+        thread, one sample's vectors at a time, while the smaller blocks wait with their bases; then
+        those run together, one thread each, with their stored H."""
 
-        def cost(b):
-            op, bare = self._operator(b.dim)
-            w = _fp("dense_values", b.dim) if b.dim <= _THERMAL_DENSE_MAX else _fp(path, b.dim)
-            return op + w, bare + w
+        def ws(dim):
+            return _fp("dense_values", dim) if dim <= _THERMAL_DENSE_MAX else _fp(path, dim)
 
-        return self._worst(cost)
+        pool = [b.dim for b in self.s.solved if b.dim < _POOL_MAX_DIM]
+        held = _STATE * sum(pool)
+        working = sum(sorted((ws(d) for d in pool), reverse=True)[:_POOL_THREADS])
+        default = (sum(self._operator(d)[0] for d in pool) + working) / _GUARD
+        least = (held + working) / _GUARD
+        for d in {b.dim for b in self.s.solved if b.dim >= _POOL_MAX_DIM}:
+            op, bare = self._operator(d)
+            w = _fp(path, d)
+            default = max(default, held + max((op + w) / _GUARD, self._admit(d, w)))
+            least = max(least, held + (bare + w) / _GUARD)
+        return self._job(default, least)
 
     def dynamics(self) -> tuple:
         """``qed.dynamics(H, O, omega)`` at T = 0: the ground-state solve, then per target momentum
@@ -393,7 +430,7 @@ class _Memory:
         t = self.s.momentum_max
         op, bare = self._operator(t)
         cf = _fp("gs_two_pass", t) + 16.0 * self.s.largest
-        d, m = self._fixed(op + cf, bare + cf)
+        d, m = self._job(max((op + cf) / _GUARD, self._admit(t, cf)), (bare + cf) / _GUARD)
         return max(gs[0], d), max(gs[1], m)
 
 
@@ -439,8 +476,8 @@ def _verdict(task: str, engine: str, estimate: tuple, limit: Optional[float], la
             f"block has {largest:,} states), more than max_memory_gb = {limit / GIB:g}"
         )
         return None, reason
-    peak = default if limit is None else min(default, limit)
-    cost = {"core_hours": None, "memory_gb": _gb(peak), "memory_gb_min": _gb(least)}
+    job = default if limit is None else min(default, limit)
+    cost = {"core_hours": None, "memory_gb": _gb(job), "memory_gb_min": _gb(least)}
     return {"can": True, "engine": engine, "cost": cost, "reasons": []}, None
 
 
@@ -484,11 +521,11 @@ def support(model, max_memory_gb: Optional[float] = None, *, cluster: Optional[d
     ``spin_model_version``, and ``tasks``, which gives each of ``ground_state``, ``spectrum``,
     ``thermodynamics``, ``dynamics``, ``quench`` and ``classical_order`` as ``{"can", "engine",
     "cost", "reasons"}``. A "can" names its engine (``eigs``; ``spectrum`` or ``eigs``; ``exact``,
-    ``ftlm`` or ``mtpq``; ``dynamics``) and its ``cost``: ``memory_gb`` (the estimated peak at the
-    engine's default lanes, at most ``max_memory_gb``), ``memory_gb_min`` (the least it runs in)
-    and ``core_hours`` (None: no estimate). A task with several engines also lists each one's
-    verdict in ``engines``. A "cannot" gives one sentence per obstacle in ``reasons``.
-    ``sectors`` summarises the symmetry blocks the estimate counted (spin-1/2 models only).
+    ``ftlm`` or ``mtpq``; ``dynamics``) and its ``cost``: ``memory_gb`` (the memory to give the job
+    for the engine's default, fastest lanes, at most ``max_memory_gb``), ``memory_gb_min`` (the least
+    it runs in, on slower lanes) and ``core_hours`` (None: no estimate). A task with several engines
+    also lists each one's verdict in ``engines``. A "cannot" gives one sentence per obstacle in
+    ``reasons``. ``sectors`` summarises the symmetry blocks the estimate counted (spin-1/2 models only).
 
     A model :func:`qed.from_spin_model` refuses is refused for every task with its reason. A file
     the reader refuses raises :class:`qed.errors.InvalidRequest`, as there.
