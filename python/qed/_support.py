@@ -543,4 +543,3 @@ def support(model, max_memory_gb: Optional[float] = None, *, cluster: Optional[d
     tasks.update({t: _cannot(r) for t, r in NEVER.items()})
     out["tasks"] = {t: tasks[t] for t in TASKS}
     return out
-
