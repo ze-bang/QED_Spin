@@ -6,7 +6,7 @@
 // Linux places a page on the NUMA node of the thread that first writes it, so a serial zero
 // fill would put a whole large array (a reduced CSR, a rank table: tens to hundreds of GB) on
 // ONE node, and every later parallel pass would stream it across the interconnect (measured on
-// Fir: ~80 GB/s from one domain vs ~8x that interleaved). A NumaVector is resized without
+// an AMD EPYC node: ~80 GB/s from one domain vs ~8x that interleaved). A NumaVector is resized without
 // initialisation and then first-touched in parallel by its builder.
 // =============================================================================
 
