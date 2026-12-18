@@ -6,7 +6,7 @@
 // Surface mounted under `qed._core.input`:
 //
 //   * Op enum                     - Sp, Sm, Sz with integer values 0/1/2.
-//   * Bond / Plaquette structs    - lightweight POD records.
+//   * Bond struct                 - lightweight POD record.
 //   * Lattice                     - geometry container (positions, sublattice,
 //                                   nn_bonds, nnn_bonds, nnnn_bonds, label,
 //                                   pbc, lattice_vectors).
@@ -46,7 +46,6 @@ namespace {
 using ed::input::Bond;
 using ed::input::Lattice;
 using ed::input::Op;
-using ed::input::Plaquette;
 
 }  // namespace
 
@@ -65,7 +64,7 @@ void bind_input(py::module_& parent) {
         .export_values();
 
     // ---------------------------------------------------------------------
-    // Bond / Plaquette PODs
+    // Bond POD
     // ---------------------------------------------------------------------
     py::class_<Bond>(m, "Bond",
                      "A bond from site i to site j (kept in that orientation), with an "
@@ -78,11 +77,6 @@ void bind_input(py::module_& parent) {
             return "Bond(i=" + std::to_string(b.i) + ", j=" + std::to_string(b.j)
                    + ", bond_type=" + std::to_string(b.bond_type) + ")";
         });
-
-    py::class_<Plaquette>(m, "Plaquette")
-        .def(py::init<>())
-        .def_readwrite("sites", &Plaquette::sites)
-        .def_readwrite("plaquette_type", &Plaquette::plaquette_type);
 
     // ---------------------------------------------------------------------
     // Lattice

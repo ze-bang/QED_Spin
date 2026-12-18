@@ -465,14 +465,6 @@ The lattice types are bound from ``ed::input`` (``include/ed/input/``).
    .. py:attribute:: j
    .. py:attribute:: bond_type
 
-.. py:class:: Plaquette()
-
-   .. py:attribute:: sites
-
-      Four site indices.
-
-   .. py:attribute:: plaquette_type
-
 .. py:class:: Lattice()
 
    The geometry the generators below produce.

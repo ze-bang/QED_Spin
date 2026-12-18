@@ -352,6 +352,15 @@ def test_bond_repr_includes_endpoints():
     assert "i=2" in s and "j=5" in s and "bond_type=1" in s
 
 
+def test_plaquette_is_gone():
+    """qed.input.Plaquette was removed (nothing took or returned one): ring_exchange takes 4-tuples."""
+    assert "Plaquette" not in qinput.__all__
+    with pytest.raises(AttributeError, match="Plaquette"):
+        qinput.Plaquette  # noqa: B018
+    with pytest.raises(AttributeError, match="Plaquette"):
+        qed._core.input.Plaquette  # noqa: B018
+
+
 # ----------------------------------------------------------------------
 # Low-level add_*_body still callable
 # ----------------------------------------------------------------------

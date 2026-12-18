@@ -48,12 +48,6 @@ inline bool operator==(const Bond& a, const Bond& b) noexcept {
     return a.i == b.i && a.j == b.j && a.bond_type == b.bond_type;
 }
 
-// Plaquette / ring (4 sites for ring-exchange terms).
-struct Plaquette {
-    std::array<std::size_t, 4> sites;
-    int plaquette_type = 0;
-};
-
 // 3D Cartesian site position.
 using Position = std::array<double, 3>;
 

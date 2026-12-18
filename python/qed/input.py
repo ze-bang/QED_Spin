@@ -60,7 +60,6 @@ from ._core.input import (  # type: ignore[attr-defined]
     Bond,
     Lattice,
     Op,
-    Plaquette,
     lattice,
 )
 
@@ -69,7 +68,6 @@ __all__ = [
     "HamiltonianBuilder",
     "Lattice",
     "Op",
-    "Plaquette",
     "cluster_momenta",
     "displacement",
     "high_symmetry_points",
