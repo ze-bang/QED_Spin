@@ -101,11 +101,6 @@ class _Operand:
     momentum: Optional[MomentumFamily] = None
 
     @property
-    def index_shape(self) -> tuple:
-        """The index shape of the answer (the momentum axis replaces the last one)."""
-        return self.momentum.shape if self.momentum is not None else self.shape
-
-    @property
     def source(self):
         return self.momentum if self.momentum is not None else self.family
 
@@ -134,7 +129,7 @@ def _operand(x, what: str) -> _Operand:
 
 
 def _one_point(raw: np.ndarray, op: _Operand) -> np.ndarray:
-    """[rows, n_ops] values -> [rows, *index_shape]."""
+    """[rows, n_ops] values -> [rows, *shape]; a momentum axis replaces the last axis of shape."""
     v = raw.reshape(len(raw), *op.shape)
     if op.momentum is not None:
         v = v @ op.momentum.phases.T  # sum_r phi_qr <O_r>
@@ -142,7 +137,7 @@ def _one_point(raw: np.ndarray, op: _Operand) -> np.ndarray:
 
 
 def _pairs(raw: np.ndarray, a: _Operand, b: _Operand) -> np.ndarray:
-    """[rows, n_a * n_b] values -> [rows, *a.index_shape, *b.index_shape]."""
+    """[rows, n_a * n_b] values -> [rows, *a.shape, *b.shape]; a momentum axis replaces an operand's last axis."""
     C = raw.reshape(len(raw), *a.shape, *b.shape)
     if b.momentum is not None:
         C = C @ b.momentum.phases.T  # B_q = sum_s phi_qs B_s

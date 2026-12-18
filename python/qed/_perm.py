@@ -16,10 +16,6 @@ Perm = tuple[int, ...]
 CLOSURE_CAP = 4096  # a group the package enumerates stays at most this large
 
 
-def as_perm(p: Iterable[int]) -> Perm:
-    return tuple(int(x) for x in p)
-
-
 def identity(n: int) -> Perm:
     return tuple(range(n))
 

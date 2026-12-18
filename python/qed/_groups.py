@@ -31,7 +31,6 @@ __all__ = [
     "split_generator_set",
     "split_nonabelian",
     "abelian_generators",
-    "maximal_abelian_subgroup",
     "normaliser_split",
 ]
 
@@ -304,13 +303,6 @@ def abelian_generators(A) -> list[list[int]]:
     if not all(E.commute(a, b) for a in gens for b in gens):
         raise InvalidRequest("abelian_generators: the group is not abelian")
     return [list(E.elems[i]) for i in gens]
-
-
-def maximal_abelian_subgroup(G) -> list[list[int]]:
-    """A maximal abelian subgroup of the closed group ``G`` (sorted, the identity first), grown
-    greedily from its fixed-point-free, high-order elements; G itself when it is abelian."""
-    E = _Enumerated(G)
-    return [list(E.elems[i]) for i in _maximal_abelian(E)]
 
 
 def normaliser_split(G, A) -> tuple[list[list[int]], list[list[int]]]:
