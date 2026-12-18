@@ -3,7 +3,7 @@
 #
 #   scripts/build.sh --cluster alliance --variant cuda            # -> build/cuda
 #   scripts/build.sh --cluster alliance --variant cpu --tests     # -> build/cpu, with ctest targets
-#   scripts/build.sh --cluster local    --variant cpu --target ED
+#   scripts/build.sh --cluster local    --variant cpu --target _core
 #
 # Each variant owns its build directory, and the Python extension is written to
 # <build>/python/qed/ -- never into the source tree -- so variants cannot overwrite

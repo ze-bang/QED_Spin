@@ -3,8 +3,8 @@
 // include/ed/matvec/cpu_backend.h
 //
 // CpuBackend: host-memory, OpenMP-parallel realisation of the Backend
-// interface, used by the CPU solvers (Lanczos, FTLM, LTLM, TPQ, CG,
-// time evolution).
+// interface, used by the CPU solvers (Lanczos, Krylov-Schur, FTLM, mTPQ and
+// the continued-fraction and FTLM dynamics).
 //
 // Level-1 vector primitives are OpenMP loops; the level-3 primitive (gemm)
 // calls cBLAS through the `ed/core/lapack.h` shim.

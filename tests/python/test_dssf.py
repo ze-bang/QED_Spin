@@ -1,6 +1,5 @@
-"""Python-side smoke tests for the ``ed::dssf`` pybind11 bindings, the mirror of
-``tests/unit/test_dssf_operator_spec.cpp``: ``ed::dssf::build_observables`` /
-``ed::dssf::compute_transverse_bases``, locking down:
+"""Tests of ``qed.dssf`` (pure Python): ``qed.dssf.build_observables`` /
+``qed.dssf.compute_transverse_bases``, locking down:
 
   * one observable per (Q, component) for ``sum``, two for ``transverse``, one per
     sublattice for ``sublattice``, one per Q for ``experimental``

@@ -188,9 +188,9 @@ def compute_transverse_bases(Q: Sequence[float], polarization: Sequence[float]):
     ``Q x polarization`` (along ``y x pol`` or ``x x pol`` when Q is parallel to it)."""
     Q, pol = [float(x) for x in Q], [float(x) for x in polarization]
     if len(Q) != 3:
-        raise InvalidRequest("ed::dssf::compute_transverse_bases: Q must be a 3-vector")
+        raise InvalidRequest("qed.dssf.compute_transverse_bases: Q must be a 3-vector")
     if len(pol) != 3:
-        raise InvalidRequest("ed::dssf::compute_transverse_bases: polarization must be a 3-vector")
+        raise InvalidRequest("qed.dssf.compute_transverse_bases: polarization must be a 3-vector")
     c = _cross(Q, pol)
     if math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) < _ZERO_TOL:
         e2 = _normalize(_cross([0.0, 1.0, 0.0] if abs(pol[0]) > 0.5 else [1.0, 0.0, 0.0], pol))
@@ -305,30 +305,30 @@ def build_observables(spec: OperatorSpec) -> Observables:
     t = spec._operator_type
     experimental = t in ("experimental", "transverse_experimental")
     if t not in _TYPES:
-        raise InvalidRequest(f"ed::dssf::build_observables: unknown operator_type '{t}'")
+        raise InvalidRequest(f"qed.dssf.build_observables: unknown operator_type '{t}'")
     if not spec._components and not experimental:
-        raise InvalidRequest("ed::dssf::build_observables: components is empty")
+        raise InvalidRequest("qed.dssf.build_observables: components is empty")
     if not spec._momentum_points:
-        raise InvalidRequest("ed::dssf::build_observables: momentum_points is empty")
+        raise InvalidRequest("qed.dssf.build_observables: momentum_points is empty")
     if len(spec._polarization) != 3:
-        raise InvalidRequest("ed::dssf::build_observables: polarization must be a 3-vector")
+        raise InvalidRequest("qed.dssf.build_observables: polarization must be a 3-vector")
     n = spec._num_sites
     if n == 0:
-        raise InvalidRequest("ed::dssf::build_observables: num_sites must be > 0")
+        raise InvalidRequest("qed.dssf.build_observables: num_sites must be > 0")
     for Q in spec._momentum_points:
         if len(Q) != 3:
-            raise InvalidRequest(f"ed::dssf::build_observables: momentum point {Q} is not a 3-vector")
+            raise InvalidRequest(f"qed.dssf.build_observables: momentum point {Q} is not a 3-vector")
     if not experimental:
         for c in spec._components:
             if c not in (0, 1, 2):
-                raise InvalidRequest(f"ed::dssf::build_observables: component {c} is not 0, 1 or 2")
+                raise InvalidRequest(f"qed.dssf.build_observables: component {c} is not 0, 1 or 2")
     U = spec._unit_cell_size
     if t == "sublattice":
         if U == 0:
-            raise InvalidRequest("ed::dssf::build_observables: unit_cell_size must be >= 1")
+            raise InvalidRequest("qed.dssf.build_observables: unit_cell_size must be >= 1")
         if spec._sublattice is not None and spec._sublattice >= U:
             raise InvalidRequest(
-                f"ed::dssf::build_observables: sublattice {spec._sublattice} is not below " f"unit_cell_size {U}"
+                f"qed.dssf.build_observables: sublattice {spec._sublattice} is not below " f"unit_cell_size {U}"
             )
     xyz = spec._basis == "xyz"
     positions = _read_positions(spec._positions_file, n)
