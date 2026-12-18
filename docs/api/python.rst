@@ -501,8 +501,6 @@ The lattice types are bound from ``ed::input`` (``include/ed/input/``).
       The bonds of a shell as ``(i, j)`` pairs. ``nnn_pairs()`` and ``nnnn_pairs()`` raise
       for a lattice built from an adjacency list.
 
-   .. py:method:: all_sites()
-
 .. py:currentmodule:: qed.input.lattice
 
 .. py:function:: chain(length, pbc=False)

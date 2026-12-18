@@ -250,12 +250,6 @@ std::vector<std::pair<std::size_t, std::size_t>> Lattice::nnnn_pairs() const {
     return pairs_of(nnnn_bonds);
 }
 
-std::vector<std::size_t> Lattice::all_sites() const {
-    std::vector<std::size_t> out(num_sites);
-    for (std::size_t i = 0; i < num_sites; ++i) out[i] = i;
-    return out;
-}
-
 // ---------------------------------------------------------------------------
 // Factory functions
 // ---------------------------------------------------------------------------

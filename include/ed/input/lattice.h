@@ -83,9 +83,6 @@ struct Lattice {
     // shells are unknown (built from an adjacency list) unless they were filled in.
     std::vector<std::pair<std::size_t, std::size_t>> nnn_pairs() const;
     std::vector<std::pair<std::size_t, std::size_t>> nnnn_pairs() const;
-
-    // Convenience: sites 0..num_sites-1 as a vector.
-    std::vector<std::size_t> all_sites() const;
 };
 
 // =============================================================================

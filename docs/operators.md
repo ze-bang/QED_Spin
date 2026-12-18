@@ -297,8 +297,8 @@ only the record list; the operator is its canonical form.
 
 A `qed.input.Lattice` has `num_sites`, `positions` (one `[x, y, z]` per site), `sublattice`, `nn_bonds`,
 `nnn_bonds`, `nnnn_bonds` (lists of `qed.input.Bond` with `i`, `j`, `bond_type`),
-`lattice_vectors`, `pbc`, `label`, and the methods `nn_pairs()`, `nnn_pairs()`,
-`nnnn_pairs()` (lists of `(i, j)`) and `all_sites()`.
+`lattice_vectors`, `pbc`, `label`, and the methods `nn_pairs()`, `nnn_pairs()` and
+`nnnn_pairs()` (lists of `(i, j)`).
 
 - Sites are numbered cell by cell, the first direction fastest (pyrochlore: the last), and by
   basis site within a cell.

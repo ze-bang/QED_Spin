@@ -361,6 +361,12 @@ def test_plaquette_is_gone():
         qed._core.input.Plaquette  # noqa: B018
 
 
+def test_lattice_all_sites_is_gone():
+    """Lattice.all_sites() was removed: range(lat.num_sites) is the same list."""
+    with pytest.raises(AttributeError, match="all_sites"):
+        lattice.chain(4).all_sites()
+
+
 # ----------------------------------------------------------------------
 # Low-level add_*_body still callable
 # ----------------------------------------------------------------------

@@ -122,7 +122,6 @@ void bind_input(py::module_& parent) {
         .def("nn_pairs", &Lattice::nn_pairs)
         .def("nnn_pairs", &Lattice::nnn_pairs)
         .def("nnnn_pairs", &Lattice::nnnn_pairs)
-        .def("all_sites", &Lattice::all_sites)
         .def("__repr__", [](const Lattice& L) {
             return "<qed.input.Lattice " + L.label + " num_sites=" + std::to_string(L.num_sites)
                    + " nn_bonds=" + std::to_string(L.nn_bonds.size()) + ">";
