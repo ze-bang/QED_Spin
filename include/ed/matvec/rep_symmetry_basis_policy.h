@@ -19,11 +19,11 @@
 //     extra memory). ``reps`` is guaranteed ascending by the producer
 //     (``OrbitTable::reps`` is ascending and sector construction keeps
 //     survivors in that order).
-//   * OPTIONAL O(1): when ``rep_index_of_rank`` is supplied (length
-//     C(n_sites, n_up)) the combinadic rank of the representative indexes it
-//     directly, exactly as the device policy does. The dense table costs
-//     C(N,n_up) int32, so it is built only within a memory budget (see
-//     ``rep_rank_table_enabled`` in rep_sector.h).
+//   * OPTIONAL O(1): the shared rank table of (n_sites, n_up) and this
+//     sector's ``local_of_shared`` remap, exactly as the device policy does.
+//     The table costs C(N,n_up) int32, so it is built only within a memory
+//     budget (see ``rep_rank_table_enabled`` in rep_sector.h). Without it,
+//     optional rank buckets narrow the binary search to one bucket.
 //
 // Math (equivalent to the explicit orbit-sum formulation; see the device
 // policy header for the full derivation):
@@ -62,10 +62,7 @@ struct RepSymmetryBasisPolicy {
     int n_sites = 0;
     int n_up = -1;
 
-    // Optional O(1) reverse lookup. When ``rep_index_of_rank`` is non-null it
-    // maps combinadic rank(rep) -> orbit index (-1 if absent); ``binom`` is the
-    // matching Pascal table. Both null => binary-search ``reps``.
-    const std::int32_t* rep_index_of_rank = nullptr;
+    // The Pascal table of the combinadic rank (two-level lookup and rank buckets at fixed Sz).
     const ed::core::combinadic::BinomialTable* binom = nullptr;
 
     // Per-element XOR flip masks (nullptr = pure permutations). Applied AFTER the permutation; for the global
@@ -172,14 +169,6 @@ struct RepSymmetryBasisPolicy {
             const std::int32_t g = shared_rank_of[r];
             if (g < 0) return -1;
             const std::int32_t k = local_of_shared[g];
-            return (k < 0) ? -1 : static_cast<std::int64_t>(k);
-        }
-        if (rep_index_of_rank != nullptr && (n_up < 0 || binom != nullptr)) {
-            // n_up < 0: full-space/parity sectors use the identity
-            // rank (state-indexed table).
-            const std::int64_t r = (n_up < 0) ? static_cast<std::int64_t>(rb)
-                                              : ed::core::combinadic::rank_state(rb, n_sites, n_up, *binom);
-            const std::int32_t k = rep_index_of_rank[r];
             return (k < 0) ? -1 : static_cast<std::int64_t>(k);
         }
         // One bucket of the sorted reps, else all of them.

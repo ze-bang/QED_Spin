@@ -65,10 +65,12 @@ inline constexpr std::uint64_t kDeviceNotFound = static_cast<std::uint64_t>(-1);
 //                         convention as the host ``applyPermutation``).
 //   * ``characters[g]``-- the per-SECTOR character ``chi_k(g)`` (one complex
 //                         per group element; this is a SINGLE irrep block).
-//   * ``rep_index_of_rank`` -- reverse lookup ``rank(representative) ->
-//                         orbit index``, length ``C(n_sites, n_up)``; ``-1``
-//                         when that fixed-Sz state is not a representative
-//                         of a surviving orbit in this irrep.
+//   * ``shared_rank_of`` + ``local_of_shared`` -- reverse lookup
+//                         ``rank(representative) -> orbit index`` through the
+//                         shared table of (n_sites, n_up); ``-1`` when that
+//                         fixed-Sz state is not a representative of a
+//                         surviving orbit in this irrep. Else state buckets,
+//                         else a binary search of ``reps``.
 //
 // The group action and the projection phase are regenerated arithmetically
 // inside ``index_and_projection`` from ``perms`` + ``characters`` -- no
@@ -95,16 +97,13 @@ struct DeviceRepSymmetryBasisPolicy {
     const double* inv_norms = nullptr;  // length dim_, 1/norm_i
     const int* perms = nullptr;  // group_size * n_sites
     const cuDoubleComplex* characters = nullptr;  // length group_size, chi_k(g)
-    const std::int32_t* rep_index_of_rank = nullptr;  // length C(n_sites,n_up)
     // Per-element XOR flip masks for flip-extended groups (element
     // action = perm THEN xor). nullptr = pure permutations. Mirrors the
     // host RepSymmetryBasisPolicy::flips field.
     const std::uint64_t* flips = nullptr;  // length group_size
     // Two-level reverse lookup: ONE dense rank -> shared-rep-index table
     // per (N, n_up), shared across every irrep sector's mirror, plus this
-    // sector's small local remap. When both are set they take precedence
-    // over the per-sector ``rep_index_of_rank`` (which is then not even
-    // uploaded). Mirrors the host
+    // sector's small local remap, used when both are set. Mirrors the host
     // RepSymmetryBasisPolicy::{shared_rank_of, local_of_shared}.
     const std::int32_t* shared_rank_of = nullptr;  // C(N,n_up), shared
     const std::int32_t* local_of_shared = nullptr;  // per sector
@@ -164,10 +163,10 @@ struct DeviceRepSymmetryBasisPolicy {
 
     // Reverse lookup rb -> orbit index (-1 sentinel folded to the caller's
     // kDeviceNotFound). Two-level (shared rank table + local remap) when
-    // available, per-sector dense table otherwise; when NEITHER table is
-    // resident (C(N, n_up) too large for a dense table -- e.g. 36-site
-    // half filling at 9.1e9 ranks -- and the host sector carries no
-    // two-level lookup), binary-search the sorted ``reps`` array directly.
+    // available; when it is not resident (C(N, n_up) too large for a dense
+    // table -- e.g. 36-site half filling at 9.1e9 ranks -- or the host
+    // sector carries no two-level lookup), binary-search the sorted ``reps``
+    // array directly (within one state bucket when the buckets are set).
     // ``reps`` is guaranteed ascending by the producer, exactly like the
     // host RepSymmetryBasisPolicy's PRIMARY lookup.
     __device__ inline std::int32_t index_of_rep_dev(std::uint64_t rb) const noexcept {
@@ -175,7 +174,6 @@ struct DeviceRepSymmetryBasisPolicy {
             const std::int32_t g = shared_rank_of[rank_of_rep(rb)];
             return (g < 0) ? std::int32_t{-1} : local_of_shared[g];
         }
-        if (rep_index_of_rank != nullptr) { return rep_index_of_rank[rank_of_rep(rb)]; }
         std::uint64_t lo = 0, hi = dim_;
         if (bucket_off != nullptr) {
             if (rb < bucket_base) return std::int32_t{-1};

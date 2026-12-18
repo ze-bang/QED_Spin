@@ -5,7 +5,7 @@
 // Host combinadic rank/unrank for fixed-Sz state <-> dense-index mapping.
 //
 // This is the CPU twin of ``include/ed/gpu/combinadic.cuh``: it implements
-// the SAME colex-order ranking so a host-built ``rep_index_of_rank`` table is
+// the SAME colex-order ranking so a host-built rank table is
 // bit-identical to the device one. The on-the-fly representative SpMV
 // (``ed::matvec::basis::RepSymmetryBasisPolicy``) uses binary search on the
 // sorted representative array as its PRIMARY reverse lookup; this header

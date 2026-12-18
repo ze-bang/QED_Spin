@@ -446,14 +446,9 @@ TEST_CASE("rep sectors: CSR, walk and device gather are the block of H", "[row_w
                             const Mat M = columns(d, [&](const Cx* in, Cx* out) { op.apply(in, out, d); });
                             CHECK(std::string(op.lane()) == "walk");
                             CHECK(max_diff(M, ref) <= tol);
-                            if (n_up >= 0) { // the same walk through an O(1) rank table, and two-level
-                                RepSectorData ranked = *rds;
-                                ranked.build_rank_table();
-                                RepSectorMatVec op2(*m.H, std::make_shared<const RepSectorData>(std::move(ranked)));
-                                const Mat M2 = columns(d, [&](const Cx* in, Cx* out) { op2.apply(in, out, d); });
-                                CHECK(max_diff(M2, M) == 0.0);
-                                // two-level: one rank table over every orbit of (G, n_up) (the trivial
-                                // irrep keeps them all) and this sector's remap into it
+                            if (n_up >= 0) { // the same walk through the two-level lookup: one rank
+                                // table over every orbit of (G, n_up) (the trivial irrep keeps them all)
+                                // and this sector's remap into it
                                 const auto all = make_sector(G, std::vector<Cx>(G.size(), Cx(1.0, 0.0)), n_up);
                                 RepSectorData two = *rds;
                                 two.shared_rank = ed::symmetry::make_shared_rank_lookup(all.reps, N, n_up);
@@ -623,10 +618,6 @@ TEST_CASE("rep sectors: the bucket lookup finds what the binary search finds", "
                 }
         }
     CHECK(sectors >= 12);
-    RepSectorData with_table = make_sector(ring_group(false, false), std::vector<Cx>(N, Cx(1.0, 0.0)), N / 2);
-    with_table.build_rank_table();
-    with_table.build_buckets();
-    CHECK(with_table.bucket_off.empty()); // the rank table answers in O(1)
 }
 
 TEST_CASE("compile_operator keeps every term; the row walk is to_dense exactly", "[row_walk]") {

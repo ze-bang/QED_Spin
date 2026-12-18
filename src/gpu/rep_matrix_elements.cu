@@ -104,7 +104,7 @@ struct DevSector {
                        code->block_size(),
                        code->blocks()};
         }
-        // rep_index_of_rank / shared_rank_of stay null: binary search over reps
+        // shared_rank_of stays null: binary search over reps
     }
 };
 

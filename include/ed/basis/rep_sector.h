@@ -140,14 +140,7 @@ struct RepSectorData {
     int n_sites = 0;
     int n_up = -1;  // -1 => not a fixed-Sz sector (full-space sentinel)
 
-    // Optional O(1) reverse lookup (host twin of the GPU dense rank table,
-    // symmetry_spmv_optimizations.pdf Section 3.3). ``rep_index_of_rank`` maps
-    // the combinadic rank of a representative to its orbit index (-1 for a
-    // non-representative); ``binom`` is the matching Pascal table. EMPTY by
-    // default => the policy falls back to a binary search over ``reps``. Built
-    // once per sector (``build_rank_table``) and reused across every solver
-    // iteration. Cost: C(n_sites, n_up) * 4 B (~2.4 GiB at N=32, n_up=16).
-    std::vector<std::int32_t> rep_index_of_rank;
+    // Pascal table of the combinadic rank at fixed Sz (the rank buckets' keys, ``key_of``).
     ed::core::combinadic::BinomialTable binom;
 
     // Per-element XOR masks for flip-extended groups (element action =
@@ -186,12 +179,9 @@ struct RepSectorData {
 
     [[nodiscard]] std::uint64_t dim() const noexcept { return static_cast<std::uint64_t>(reps.size()); }
 
-    [[nodiscard]] bool has_rank_table() const noexcept { return !rep_index_of_rank.empty(); }
-
     // Two-level reverse lookup: the SHARED per-(N,n_up) rank table
     // (co-owned across all irrep sectors) + this sector's small
-    // shared-idx -> local-idx remap. Preferred over the dense per-sector
-    // table when present (``make_policy`` honors it).
+    // shared-idx -> local-idx remap. ``make_policy`` uses it when present.
     std::shared_ptr<const SharedRankLookup> shared_rank;
     std::vector<std::int32_t> local_of_shared;  // -1 = cancelled here
 
@@ -217,54 +207,6 @@ struct RepSectorData {
 
     [[nodiscard]] bool has_two_level() const noexcept { return shared_rank != nullptr && !local_of_shared.empty(); }
 
-    // Number of int32 entries a full rank table would need for this sector
-    // (== C(n_sites, n_up)). 0 when the sector cannot carry a rank table.
-    [[nodiscard]] std::uint64_t rank_table_entries() const noexcept {
-        if (n_sites <= 0) return 0;
-        if (n_up < 0) {
-            // State-indexed identity-rank table over the full 2^N.
-            return (n_sites <= 31) ? (1ULL << n_sites) : 0;
-        }
-        ed::core::combinadic::BinomialTable b(n_sites);
-        return b.at(n_sites, n_up);
-    }
-
-    // Build the dense rank -> orbit-index table from ``reps`` only (no orbit
-    // images materialised; bit-identical to the GPU build in
-    // rep_matvec.cu). Idempotent / no-op when already built
-    // or when the sector has no reps.
-    void build_rank_table() {
-        if (has_rank_table()) return;
-        if (n_sites <= 0 || reps.empty()) return;
-        // int32 indices: past INT32_MAX representatives the lookups binary-search.
-        if (reps.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) return;
-        if (n_up < 0) {
-            // Full-space / parity / flip-extended sectors: the rank of
-            // a state over the full 2^N enumeration is the state
-            // itself (identity), so the reverse table is state-indexed
-            // (2^N int32; the caller budget-gates via
-            // rank_table_entries + rep_rank_table_enabled).
-            if (n_sites > 31) return;
-            const std::uint64_t dim_all = (1ULL << n_sites);
-            rep_index_of_rank.assign(static_cast<std::size_t>(dim_all), std::int32_t{-1});
-            for (std::size_t i = 0; i < reps.size(); ++i) {
-                rep_index_of_rank[static_cast<std::size_t>(reps[i])] = static_cast<std::int32_t>(i);
-            }
-            binom.resize(n_sites);   // policy precondition (unused here)
-            return;
-        }
-        binom.resize(n_sites);
-        const std::uint64_t dim_full_sz = binom.at(n_sites, n_up);
-        if (dim_full_sz == 0) return;
-        rep_index_of_rank.assign(static_cast<std::size_t>(dim_full_sz), std::int32_t{-1});
-        for (std::size_t i = 0; i < reps.size(); ++i) {
-            const std::int64_t r = ed::core::combinadic::rank_state(reps[i], n_sites, n_up, binom);
-            if (r >= 0 && static_cast<std::uint64_t>(r) < dim_full_sz) {
-                rep_index_of_rank[static_cast<std::size_t>(r)] = static_cast<std::int32_t>(i);
-            }
-        }
-    }
-
     // Rank buckets: the reps whose key -- the combinadic rank at fixed Sz, the state itself
     // otherwise -- falls in each run of 2^bucket_shift keys above bucket_base, as offsets into
     // `reps`. The keys ascend with the reps, so a lookup searches one bucket (a rep or two)
@@ -280,7 +222,7 @@ struct RepSectorData {
 
     void build_buckets() {
         if (!bucket_off.empty() || reps.empty() || n_sites <= 0 || n_sites > 63) return;
-        if (has_two_level() || has_rank_table()) return;       // a rank table answers in O(1)
+        if (has_two_level()) return;                           // the shared rank table answers in O(1)
         if (reps.size() >= (std::uint64_t{1} << 32)) return;   // uint32 offsets
         if (n_up >= 0) binom.resize(n_sites);
         const std::uint64_t lo = key_of(reps.front()), span = key_of(reps.back()) - lo + 1;
@@ -355,16 +297,12 @@ struct RepSectorData {
         p.n_sites = n_sites;
         p.n_up = n_up;
         // Two-level lookup takes precedence: shared rank table (one per
-        // (N, n_up)) + per-sector local remap. Then the dense per-sector
-        // table; index_of_rep falls back to binary search when neither is
-        // set.
+        // (N, n_up)) + per-sector local remap. Then the rank buckets;
+        // index_of_rep falls back to binary search when neither is set.
         if (has_two_level()) {
             p.shared_rank_of = shared_rank->shared_of_rank.data();
             p.local_of_shared = local_of_shared.data();
             p.binom = &shared_rank->binom;
-        } else if (has_rank_table()) {
-            p.rep_index_of_rank = rep_index_of_rank.data();
-            p.binom = &binom;
         } else if (!bucket_off.empty()) {
             p.bucket_off = bucket_off.data();
             p.n_buckets = bucket_off.size() - 1;

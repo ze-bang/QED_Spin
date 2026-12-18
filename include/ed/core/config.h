@@ -69,7 +69,7 @@ struct Row {
     X("ED_SYM_PROFILE", Flag, "symmetry", "0",                                 \
       "Logs symmetry-construction / little-group phase timers and lane-decline reasons at Info (the phase timers of <ed/basis/sym_profile.h> read it once per process)")\
     X("ED_SYM_REP_RANKTABLE_BUDGET_GIB", Real, "symmetry", "0.5",              \
-      "Memory budget for the per-sector dense int32 rank table; 0 builds none")\
+      "Memory budget for the shared int32 rank table of each (N, n_up), C(N, n_up) entries; 0 builds none")\
     X("ED_SYM_REDUCED_CSR", Tristate, "symmetry", "unset -> RepReducedCsr",    \
       "A false word (0) makes every sector run the CSR-free rep walk; a true word (1) keeps the default, the reduced CSR where its budget and dim < 2^32 allow it (read once per process)")\
     X("ED_SYM_SECTOR_CSR_BUDGET_GIB", Real, "symmetry", "unset -> 0.55 x available RAM less the solver working set", \

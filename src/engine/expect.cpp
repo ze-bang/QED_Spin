@@ -362,7 +362,7 @@ BlockOperator::BlockOperator(const EigsResult& r, const ::Operator& O, std::size
     // The rows look every target up among the representatives. A basis the eigensolve built carries
     // its permutation table and a fast lookup; one restored from a file has the table only, and a
     // copy gets the rank buckets (the representatives, their norms and their order are unchanged).
-    const bool fast = basis->has_rank_table() || basis->has_two_level() || !basis->bucket_off.empty();
+    const bool fast = basis->has_two_level() || !basis->bucket_off.empty();
     if (basis->perm_lut_data.empty() || !fast) {
         auto copy = std::make_shared<ed::symmetry::RepSectorData>(*basis);
         copy->build_perm_lut();
