@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "words": null,
+ "counts": {
+  "1": {
+   "include/ed/gpu/device_basis_policy.cuh": 1,
+   "include/ed/matvec/rep_symmetry_basis_policy.h": 1,
+   "python/qed/_perm.py": 1,
+   "tests/python/regress/repros/C01-pyapi-03.py": 1,
+   "tests/python/regress/repros/F-C-2.py": 1
+  },
+  "7": {
+   "tests/python/fuzz/fuzz.py": 5,
+   "tests/python/golden/golden.py": 3,
+   "tests/python/regress/repros/C13-gpu-11.py": 1,
+   "tests/python/regress/repros/K3-model-scale-06.py": 1,
+   "tests/python/regress/repros/L5-memory-04.py": 3,
+   "tests/python/regress/repros/P3-krylov-09.py": 1
+  },
+  "10": {
+   "tests/python/fuzz/fuzz.py": 2728,
+   "tests/python/test_api.py": 1961,
+   "tests/unit/test_row_walk.cpp": 1505
+  }
+ }
+}
