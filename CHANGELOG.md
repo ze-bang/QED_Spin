@@ -44,6 +44,19 @@
   infinite clusters are refused with the reason (docs/model_file.md).
 - `HamiltonianBuilder.add_product(ops, sites, coeff)` adds a product on any number of sites, as
   `qed.Operator.product` builds it. Existing builder methods and numbers are unchanged.
+- **Removed** (nothing used them; no number changes):
+  - `find_symmetries(clique_budget=)`, which had no effect: drop the argument (passing it is now a
+    TypeError);
+  - the log-level spellings `"warning"` and `"none"` in `set_log_level` and `QED_LOG_LEVEL`: write
+    `"warn"` and `"off"` (the other spellings are refused with the list of the five names);
+  - `qed.input.Plaquette`: `ring_exchange` takes plain 4-tuples of sites;
+  - `Lattice.all_sites()`: use `range(lat.num_sites)`;
+  - the CMake option `ED_ENABLE_FAST_MATH` (`-ffast-math`);
+  - C++: the per-sector rank table (`RepSectorData::build_rank_table`, `rep_index_of_rank`; the
+    engine builds the shared table of each (N, n_up)), `IrrepData::partner_diagonal`,
+    `SublatticeCode::view_of`, `is_dense(Lane)`, `op_to_int`, `make_full_basis`, `is_device`,
+    `is_host`, `for_each_sector_entry`, `Operator::copyTermsFrom` and `Operator::getSpin`.
+- `qed.dssf`'s refusal messages start with `qed.dssf.` (they said `ed::dssf::`).
 
 ## 2026-10-03 — 0.7.1: exact cluster momenta, pruning below the dense crossover
 
