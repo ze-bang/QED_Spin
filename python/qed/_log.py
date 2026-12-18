@@ -34,7 +34,6 @@ logger.addHandler(logging.NullHandler())
 
 OFF, ERROR, WARN, INFO, DEBUG = range(5)
 LEVELS = ("off", "error", "warn", "info", "debug")
-_ALIASES = {"warning": WARN, "none": OFF}
 _TO_LOGGING = (logging.NOTSET, logging.ERROR, logging.WARNING, logging.INFO, logging.DEBUG)
 _handler: Optional[logging.Handler] = None
 
@@ -51,8 +50,6 @@ def _level_index(level) -> int:
         key = level.lower()
         if key in LEVELS:
             return LEVELS.index(key)
-        if key in _ALIASES:
-            return _ALIASES[key]
     elif isinstance(level, int) and not isinstance(level, bool) and OFF <= level <= DEBUG:
         return int(level)
     raise InvalidRequest(f"log level must be one of {list(LEVELS)}, got {level!r}")

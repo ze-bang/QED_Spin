@@ -142,12 +142,25 @@ def test_log_level_round_trip_and_refusal():
     for name in ("error", "info", "debug", "off", "warn"):
         qed.set_log_level(name)
         assert qed.get_log_level() == name
-    qed.set_log_level("WARNING")
+    qed.set_log_level("WARN")
     assert qed.get_log_level() == "warn"
     with pytest.raises(qed.errors.InvalidRequest):
         qed.set_log_level("loud")
     with pytest.raises(ValueError):
         qed.set_log_level(7)
+
+
+def test_only_the_five_level_names_are_accepted():
+    """The spellings "warning" and "none" are not level names: refused with the list of the five,
+    by set_log_level and by QED_LOG_LEVEL at import (no silent default)."""
+    for word in ("warning", "none"):
+        with pytest.raises(qed.errors.InvalidRequest, match="log level must be one of"):
+            qed.set_log_level(word)
+        env = {k: v for k, v in os.environ.items() if k != "ED_SYM_PROFILE"}
+        env["QED_LOG_LEVEL"] = word
+        r = subprocess.run([sys.executable, "-c", "import qed"], env=env, capture_output=True, text=True)
+        assert r.returncode != 0
+        assert "log level must be one of ['off', 'error', 'warn', 'info', 'debug']" in r.stderr
 
 
 def test_error_classes_are_also_the_builtins():
