@@ -139,7 +139,7 @@ line, naming the node, and rc 3; resubmit that stage on another node.
 
 | where | stages |
 |---|---|
-| build job | the lints `env_registry`, `no_print`, `tolerance_literals`, `int_narrowing`; `build_tests` (`build/<variant>-tests`, unit tests, no Python); `build_core` (`build/<variant>`, target `_core`) |
+| build job | the lints `env_registry`, `no_print`, `tolerance_literals`, `int_narrowing`, `code_checks`; `build_tests` (`build/<variant>-tests`, unit tests, no Python); `build_core` (`build/<variant>`, target `_core`) |
 | CPU array | `pytest`; `golden_cpu`; `examples` (every `examples/[0-9]*.py`); `grid_cpu_levels`, `grid_cpu_thermal`, `grid_cpu_dyn0_{zz,pm,3b}`, `grid_cpu_dynT_{zz,pm,3b}_{a,b}`; `regress_cpu_0` .. `regress_cpu_10`; `fuzz_cpu_s1` .. `fuzz_cpu_s4`; with `ED_SYM_SUBLATTICE=1`: `pytest_slc`, `grid_cpu_levels_slc`, `grid_cpu_thermal_slc`, `grid_cpu_dyn0_{zz,pm,3b}_slc` |
 | GPU array (cuda variant, an H100 MIG slice) | `ctest`; `pytest_gpu` (`test_device.py`, `test_sublattice.py`); `golden_gpu`; `grid_gpu_levels`, `grid_gpu_exact_ftlm`, `grid_gpu_mtpq`, `grid_gpu_dyn0_{zz,pm,3b}`, `grid_gpu_dynT_{zz,pm,3b}`; `regress_gpu_0` .. `regress_gpu_2`; `fuzz_gpu_s1`, `fuzz_gpu_s2`; `ctest_slc`, `grid_gpu_levels_slc` |
 | cpu variant | `ctest` and `ctest_slc` move to the CPU array; there is no GPU array |
@@ -160,7 +160,7 @@ sanitizer report in a log fails its check whatever the exit code.
 
 ### Lints
 
-The build job runs four checks, each pure grep or perl:
+The build job runs five checks, the first four pure grep or perl:
 
 - `scripts/check_env_registry.sh`: every `ED_*` / `QED_*` variable the sources read is a row
   of `include/ed/core/config.h`. Every row is used, no row is declared twice, and no C++ reads
@@ -174,6 +174,10 @@ The build job runs four checks, each pure grep or perl:
 - `scripts/check_int_narrowing.sh`: no cast of a size (`dim`, `n`, `rows()`, `reps.size()`, ...)
   to `int`. Use `ed::core::checked_narrow<T>(x, what)`, or mark a bounded cast with
   `// narrow-ok: <why>`.
+- `scripts/check_code_rules.sh`: the shared code rules (the separate tool code-checks, its path in
+  `QED_CODE_CHECKS` in the site file; the stage fails while it is unset). A new violation, or a
+  public name missing from `checks/interface.txt`, fails. After an approved removal or clean-up, run
+  `code-checks . --record --interface` and commit `checks/`.
 
 ## Golden records
 

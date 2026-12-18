@@ -1,6 +1,6 @@
 #!/bin/bash
-# Gate step 1: the four lints (environment registry, no-print, tolerance literals, int narrowing),
-# then the build (unit tests, _core) of VARIANT (cuda | cpu, default cuda). The task arrays depend on it.
+# Gate step 1: the lints (environment registry, no-print, tolerance literals, int narrowing, the
+# shared code rules), then the build (unit tests, _core) of VARIANT (cuda | cpu, default cuda). The task arrays depend on it.
 # Measured on 16 cores: a full rebuild 3.5 min, an incremental one about 1 min.
 #SBATCH --job-name=gate_build
 #SBATCH --nodes=1 --ntasks=1 --cpus-per-task=16 --mem=32G
@@ -16,6 +16,7 @@ scripts/check_env_registry.sh;                                                  
 scripts/check_no_print.sh;                                                                        echo "no_print $?" >> "${D}/rc"
 scripts/check_tolerance_literals.sh;                                                              echo "tolerance_literals $?" >> "${D}/rc"
 scripts/check_int_narrowing.sh;                                                                   echo "int_narrowing $?" >> "${D}/rc"
+scripts/check_code_rules.sh;                                                                      echo "code_checks $?" >> "${D}/rc"
 scripts/build.sh --cluster "${QED_CLUSTER:-alliance}" --variant "${QED_VARIANT}" --name tests --tests --no-python; b1=$?
 echo "build_tests ${b1}" >> "${D}/rc"
 scripts/build.sh --cluster "${QED_CLUSTER:-alliance}" --variant "${QED_VARIANT}" --target _core;      b2=$?

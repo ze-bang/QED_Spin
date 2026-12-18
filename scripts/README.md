@@ -10,6 +10,8 @@ scripts/
 ├── check_no_print.sh           the library writes nothing to stdout/stderr (log channel only)
 ├── check_int_narrowing.sh      no static_cast<int> of a size name
 ├── check_tolerance_literals.sh numerical tolerances live in core/numerics.h
+├── check_code_rules.sh         the shared code rules (code-checks, path in QED_CODE_CHECKS) against
+│                               checks/; after an approved change: code-checks . --record --interface
 ├── gate/                       the gate: build job + CPU and GPU task arrays (tasks.sh lists the
 │                               stages), and the sanitizer stage (sanitize.sbatch)
 └── golden/                     golden suite: CPU/GPU compare, record, bless, retire
@@ -35,5 +37,5 @@ The same script runs part of the table or the other build:
 gate/submit.sh <account> ctest                    # the C++ unit tests (on a GPU slice)
 gate/submit.sh <account> pytest 'grid_cpu_*'      # stages by name or glob
 gate/submit.sh <account> --variant cpu ctest      # the CPU-only build and its unit tests
-gate/submit.sh <account> --build-only             # the build job alone: the four lints, unit tests, _core
+gate/submit.sh <account> --build-only             # the build job alone: the lints, unit tests, _core
 ```
