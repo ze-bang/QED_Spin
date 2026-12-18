@@ -40,8 +40,4 @@ constexpr std::string_view to_string(MemorySpace s) noexcept {
     return "Unknown";
 }
 
-constexpr bool is_device(MemorySpace s) noexcept { return s == MemorySpace::CudaDevice; }
-
-constexpr bool is_host(MemorySpace s) noexcept { return s == MemorySpace::Host; }
-
 } // namespace ed::matvec

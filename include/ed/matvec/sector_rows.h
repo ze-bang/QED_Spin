@@ -55,13 +55,6 @@ inline void for_each_cross_entry(const ed::ops::ProgramView<SectorComplex>& P, c
     });
 }
 
-/// emit(j, value) for every entry of row r within one sector (columns may repeat).
-template <class Policy, class Emit>
-inline void for_each_sector_entry(const ed::ops::ProgramView<SectorComplex>& P, const Policy& pol, std::uint64_t r,
-                                  Emit&& emit) {
-    for_each_cross_entry(P, pol, pol, true, r, std::forward<Emit>(emit));
-}
-
 /// The largest irrep dimension a sector may carry (P6.3: point groups need 3, little co-groups' projective irreps 4).
 inline constexpr int kMaxIrrepDim = 8;
 

@@ -26,7 +26,6 @@ enum class Device { Cpu, Gpu, Auto };
 enum class Lane : std::uint8_t { HostDense, HostKrylov, DeviceDense, DeviceKrylov };
 
 [[nodiscard]] constexpr bool on_device(Lane l) noexcept { return l == Lane::DeviceDense || l == Lane::DeviceKrylov; }
-[[nodiscard]] constexpr bool is_dense(Lane l) noexcept { return l == Lane::HostDense || l == Lane::DeviceDense; }
 
 /// What a block is solved for.
 enum class Task : std::uint8_t {

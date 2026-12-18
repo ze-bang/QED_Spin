@@ -53,9 +53,6 @@ struct IrrepData {
     /// D^Γ(g): one d×d matrix per group element, row-major
     /// (matrices[g][m*dim + n] == D^Γ(g)_{mn}), length |G|.
     std::vector<std::vector<std::complex<double>>> matrices;
-
-    /// Convenience: the (n,n) diagonal partner element D^Γ(g)_{nn} over all g.
-    [[nodiscard]] std::vector<std::complex<double>> partner_diagonal(int n) const;
 };
 
 struct GroupIrreps {

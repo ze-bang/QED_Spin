@@ -70,10 +70,4 @@ struct FullBasisPolicy {
     static constexpr bool has_coeff_modifier = false;
 };
 
-// ---------------------------------------------------------------------------
-// Convenience factory. Saves callers from spelling out the field types
-// each time they need a fresh view.
-// ---------------------------------------------------------------------------
-[[nodiscard]] inline FullBasisPolicy make_full_basis(uint64_t n_bits) noexcept { return FullBasisPolicy{n_bits}; }
-
 } // namespace ed::matvec::basis

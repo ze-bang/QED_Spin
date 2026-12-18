@@ -176,18 +176,6 @@ public:
         add_record(td);
     }
 
-    /// Replace this operator's canonical AoS term storage with a verbatim
-    /// copy of ``src``'s terms, then invalidate the derived SoA / CSR
-    /// caches. Provided so that builders which assemble a fresh operator
-    /// from an existing host operator do not have to reach into the
-    /// public ``transform_data_`` / ``three_body_data_`` members directly.
-    void copyTermsFrom(const Operator& src) {
-        transform_data_ = src.transform_data_;
-        three_body_data_ = src.three_body_data_;
-        extra_terms_ = src.extra_terms_;
-        invalidateMatrixCaches();
-    }
-
     /// Invalidate every cache derived from the terms (isReal(), is_hermitian(), the canonical
     /// terms, the row program and the full-space lane with its CSR). Cheap; every mutator calls it.
     virtual void invalidateMatrixCaches() {
@@ -199,7 +187,6 @@ public:
     }
 
     uint64_t getNumBits() const { return n_bits_; }
-    float getSpin() const { return spin_l_; }
 
     // -------------------------------------------------------------------
     // LinearOperator interface: dim() / is_hermitian() /

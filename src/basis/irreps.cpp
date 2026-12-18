@@ -20,13 +20,6 @@ namespace ed::symmetry {
 
 using Complex = std::complex<double>;
 
-std::vector<Complex> IrrepData::partner_diagonal(int n) const {
-    std::vector<Complex> out;
-    out.reserve(matrices.size());
-    for (const auto& M : matrices) { out.push_back(M[static_cast<std::size_t>(n) * dim + n]); }
-    return out;
-}
-
 namespace {
 
 // Group product consistent with the STATE action U(g)|s> = |applyPermutation(s,

@@ -190,12 +190,6 @@ public:
         return code;
     }
 
-    /// The view of the code of a group, or an empty view (no code).
-    [[nodiscard]] static SublatticeView view_of(const int* perms, const std::uint64_t* flips, int G, int N) {
-        const auto c = of(perms, flips, G, N);
-        return c ? c->view() : SublatticeView{};
-    }
-
     [[nodiscard]] SublatticeView view() const noexcept {
         return {to_key_.data(), lead_.data(), cand_off_.data(), cand_.data(), n_, bpw_, L_, m_};
     }
