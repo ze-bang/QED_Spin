@@ -3,24 +3,14 @@
 #
 # Builds the CPU_OPT_FLAGS list used as $<COMPILE_LANGUAGE:CXX> compile options.
 #
-# Exposed cache option:
-#   ED_ENABLE_FAST_MATH   default OFF. -ffast-math
-#                         breaks NaN/Inf checks, signed-zero handling, and
-#                         reduction associativity. Opt in only when you have
-#                         a benchmark that justifies the numerical risk.
-#
 # Sets in parent (directory) scope:
 #   CPU_OPT_FLAGS         the list of -O3 / -march=native / -funroll-loops /
 #                         -ftree-vectorize / -fomit-frame-pointer / GCC- or
-#                         Clang-specific extras / optionally -ffast-math.
+#                         Clang-specific extras.
 #
 # qed_engine, the tests and _core apply it via target_compile_options(); this file only
 # computes the list.
 # =============================================================================
-
-option(ED_ENABLE_FAST_MATH
-    "Enable -ffast-math (UNSAFE: breaks NaN handling, signed zero, reductions)."
-    OFF)
 
 # The instruction set the objects are compiled for. "native" is fastest but ties the
 # binary to the BUILD host: a module built on one node type can die with SIGILL, or
@@ -44,15 +34,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         -ftree-vectorize             # Enable auto-vectorization
         -fomit-frame-pointer         # Remove frame pointer for extra register
     )
-
-    if(ED_ENABLE_FAST_MATH)
-        list(APPEND CPU_OPT_FLAGS -ffast-math)
-        message(WARNING
-            "ED_ENABLE_FAST_MATH=ON: -ffast-math added to CPU_OPT_FLAGS. "
-            "Krylov breakdown checks and NaN tracking may misbehave; verify "
-            "ctest is still green and that physical observables agree to "
-            "your reference precision before trusting results.")
-    endif()
 
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         list(APPEND CPU_OPT_FLAGS
