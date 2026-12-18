@@ -137,7 +137,7 @@ assert np.allclose(np.sort(even), np.sort(np.concatenate(parts)))
 
 ### Finding the group: `qed.find_symmetries`
 
-`qed.find_symmetries(operator, *, verbose=True, clique_budget=None)` returns a `qed.Symmetries`.
+`qed.find_symmetries(operator, *, verbose=True)` returns a `qed.Symmetries`.
 H's canonical terms become a coloured graph: vertex colours from the one-body terms, a colour per
 interacting pair from its couplings, a vertex per triple of sites carrying three-body terms. A
 term on more than three sites does not enter the graph. pynauty enumerates the graph's
@@ -150,7 +150,7 @@ The survivors are split as described below.
   diagnostic. Pass generators of a subgroup instead.
 - The search is memoised on H's term content (32 entries), so a sweep calling it repeatedly on the
   same H pays once.
-- `verbose`: cost notes at Info (else Debug). `clique_budget` is deprecated and ignored.
+- `verbose`: cost notes at Info (else Debug).
 - pynauty is needed only here.
 
 `qed.Symmetries(abelian, residues=[], diagnostics=[])`: `abelian` lists the closed abelian group

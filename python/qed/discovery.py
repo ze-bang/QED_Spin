@@ -6,7 +6,7 @@ and one representative per coset of it (the point group), as :class:`Symmetries`
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from . import _core as _core
 from . import _log
@@ -124,7 +124,7 @@ def _find_symmetries_key(operator):
 _AUT_ENUMERATION_CAP = 4096
 
 
-def find_symmetries(operator: Operator, *, verbose: bool = True, clique_budget: Optional[int] = None) -> Symmetries:
+def find_symmetries(operator: Operator, *, verbose: bool = True) -> Symmetries:
     """The spatial symmetries of ``operator``, split for the sector engine.
 
     The automorphisms of H's coloured interaction graph that commute with H are split into the
@@ -136,18 +136,8 @@ def find_symmetries(operator: Operator, *, verbose: bool = True, clique_budget: 
 
     The search is memoised on the operator's term content, so a ``spatial="auto"`` sweep that
     calls this repeatedly on the same H pays it once. ``verbose``: the cost notes are logged at
-    Info, else at Debug (see :func:`qed.set_log_level`). ``clique_budget`` is accepted and
-    ignored (deprecated): there is no clique search.
+    Info, else at Debug (see :func:`qed.set_log_level`).
     """
-    if clique_budget is not None:
-        import warnings
-
-        warnings.warn(
-            "find_symmetries(clique_budget=...) has no effect: the abelian part is the "
-            "largest normal abelian subgroup, found without a clique search",
-            DeprecationWarning,
-            stacklevel=2,
-        )
     key = _find_symmetries_key(operator)
     if key is not None:
         hit = _FIND_SYM_MEMO.get(key)

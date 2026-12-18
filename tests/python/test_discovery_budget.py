@@ -285,11 +285,10 @@ def test_a_uniform_dm_ring_keeps_its_translations():
     )
 
 
-def test_clique_budget_is_deprecated_and_ignored():
-    H = _ring(6)
-    with pytest.warns(DeprecationWarning, match="clique_budget"):
-        r1 = qed.find_symmetries(H, verbose=False, clique_budget=1)
-    assert qed.find_symmetries(H, verbose=False) is r1  # one memo entry: the budget is gone
+def test_clique_budget_is_refused():
+    """The keyword that did nothing is gone: passing it is an error that names it."""
+    with pytest.raises(TypeError, match="clique_budget"):
+        qed.find_symmetries(_ring(6), verbose=False, clique_budget=1)
 
 
 def test_default_split_matches_explicit_list_spectrum():
