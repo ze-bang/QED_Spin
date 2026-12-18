@@ -163,7 +163,7 @@ struct IdleDeviceCsr {
 class RepSectorMatVec final : public ed::LinearOperator {
 public:
     RepSectorMatVec(const ::Operator& op, ed::symmetry::RepSectorData rd, bool force_gpu = false)
-        : RepSectorMatVec(op, own_with_lut(std::move(rd)), force_gpu) {}
+        : RepSectorMatVec(op, share_rep_sector(std::move(rd)), force_gpu) {}
 
     /// Share an existing sector basis: H and any other G-invariant operator on the
     /// same (k, n_up) sector can use ONE copy of the reps / norms / perm tables,
@@ -472,13 +472,6 @@ private:
     // Shared (possibly with other operators on the same sector); stable address
     // for the backend, which holds a non-owning view.
     std::shared_ptr<const ed::symmetry::RepSectorData> rd_;
-
-    static std::shared_ptr<const ed::symmetry::RepSectorData> own_with_lut(ed::symmetry::RepSectorData rd) {
-        auto p = std::make_shared<ed::symmetry::RepSectorData>(std::move(rd));
-        p->build_perm_lut();
-        p->build_buckets();
-        return p;
-    }
     std::shared_ptr<const ed::ops::MaskedProgram> rows_;    // the operator's row program
     ed::matvec::basis::RepSymmetryBasisPolicy pol_;     // views into *rd_
     std::uint64_t offdiag_terms_ = 0;
