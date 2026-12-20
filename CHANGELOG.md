@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026-12-20 — 0.8.0: the code prune; support query, block operators, static susceptibility
 
 - `qed.support(model, max_memory_gb=None)` answers "can QED_Spin run this `spin_model/1` model?"
   as a `support/1` document: for each of the tasks `ground_state`, `spectrum`, `thermodynamics`,
