@@ -36,7 +36,7 @@ else
     "pytest_gpu|python -u -m pytest tests/python/test_device.py tests/python/test_sublattice.py -q -rf -p no:cacheprovider"
     "golden_gpu|ED_SYM_LG_GPU=1 python -u tests/python/golden/golden.py compare --device gpu --ref ${REF}/gpu.json.gz"
     "grid_gpu_levels|${GRID} -k 'gpu and (eigs or vectors or labels or scale or expect or corr or spectrum)'"
-    "grid_gpu_exact_ftlm|${GRID} -k 'gpu and (th_exact or th_ftlm or th_Oexact)'"
+    "grid_gpu_exact_ftlm|${GRID} -k 'gpu and (th_exact or th_ftlm)'"
     "grid_gpu_mtpq|${GRID} -k 'gpu and (th_mtpq or th_Oftlm)'"
     "grid_gpu_dyn0_zz|${GRID} -k 'gpu and dyn0_zz'"
     "grid_gpu_dyn0_pm|${GRID} -k 'gpu and dyn0_pm'"

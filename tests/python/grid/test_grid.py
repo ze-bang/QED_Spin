@@ -79,6 +79,20 @@ CONTENT_MODELS = {
     "sel_union": ["chain12", "tri12", "dm_ring12"],
 }
 SELECTIONS = ("sel_mom", "sel_char", "sel_char_id", "sel_union")
+# The contents and models whose blocks all have at most 32 states (kDeviceDenseMaxDim,
+# include/ed/core/device.h): under device="gpu" too their lowest levels are solved on the host, so the
+# grid holds no GPU cell of LEVEL_TASKS for them. Nor any of th_Oexact: its dense solves always run on
+# the host. test_host_only_eigs_on_gpu and test_th_exact_observables_on_gpu check the placement.
+HOST_ONLY = {
+    "abelian": ["tri9", "tri9chi"],
+    "lg": ["tri9", "tri9chi", "tri9h"],
+    "all": ["tri9chi"],
+    "sel_char": ["chain12", "tri12", "tri_patch10"],
+    "sel_char_id": ["chain11", "tri12"],
+    "sel_union": ["tri12"],
+    "su2_lg": ["kagome12", "tri12"],
+}
+LEVEL_TASKS = ("eigs", "vectors", "labels", "scale", "expect", "corr")
 TASKS = [
     "eigs",
     "vectors",
@@ -156,6 +170,10 @@ def _cells():
                     continue
                 # qed.dynamics documents k0 / irrep / irrep_character selections as Unsupported
                 if task.startswith("dyn") and content in ("sel_char", "sel_char_id"):
+                    continue
+                if backend == "gpu" and (
+                    task == "th_Oexact" or (task in LEVEL_TASKS and mname in HOST_ONLY.get(content, ()))
+                ):
                     continue
                 yield pytest.param(task, content, mname, backend, id=f"{task}-{content}-{mname}-{backend}")
 
@@ -730,3 +748,29 @@ def test_cell(task, content, mname, backend, monkeypatch):
     was = _baseline(backend).get(cell)
     if was == "pass":
         assert status == "pass", f"{cell}: regressed from pass to {status} ({note})"
+
+
+@pytest.mark.parametrize("content,mname", [(c, m) for c, models in HOST_ONLY.items() for m in models])
+def test_host_only_eigs_on_gpu(content, mname):
+    """device="gpu" solves no block of a HOST_ONLY pair on the device, so a GPU cell would measure the
+    host. When this fails, the solves have moved: give the pair its GPU cells."""
+    if not _gpu_available():
+        pytest.skip("no CUDA device")
+    m = MODELS[mname]
+    if content in SELECTIONS:
+        resolve_selection(mname, content)
+    with pytest.raises(api.Missing, match="no solve ran on the device"):
+        api.eigs(m, m.operator(), content, "gpu", k=4)
+
+
+def test_th_exact_observables_on_gpu():
+    """Exact thermodynamics with observables solves its blocks (here up to 924 states) on the host under
+    device="gpu" too. When this fails, give th_Oexact its GPU cells."""
+    if not _gpu_available():
+        pytest.skip("no CUDA device")
+    m = MODELS["chain12"]
+    bond = Model("obs", m.N, dot(0, 1), [], (), []).operator()
+    with pytest.raises(api.Missing, match="no solve ran on the device"):
+        api.thermal(
+            m, m.operator(), "sz_all", "gpu", "exact", T_EXACT, samples=1, krylov=60, seed=7, observables=[bond]
+        )
