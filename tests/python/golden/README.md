@@ -61,8 +61,9 @@ own commit and carries the `compare` output that justified it.
 
 Removing a feature on purpose: delete its cases from `cases.py`, then
 `MODE=retire ONLY="<exact names>" REASON="..."`. `retire` refuses while `cases.py` still
-produces a named case, and moves the dropped records into `meta.retired` with the commit
-and reason. New cases enter with `MODE=bless_new REASON="..."`.
+produces a named case, and keeps the names of the dropped records in `meta.retired` with the
+commit and reason; their values are in the history of the file. New cases enter with
+`MODE=bless_new REASON="..."`.
 
 Every record that holds the complete spectrum of a model of at most `cases.DENSE_MAX_N` sites
 must equal the dense spectrum of the model's term list (`support.oracle`), checked by `record`

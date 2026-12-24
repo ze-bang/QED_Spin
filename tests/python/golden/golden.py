@@ -267,8 +267,8 @@ def cmd_bless(args):
 def cmd_retire(args):
     """Drop EXACTLY the named cases from an existing reference, for a feature that was
     removed on purpose. Refuses while cases.py still produces any of them (retiring a
-    live case would hide a regression). The dropped records move into meta["retired"]
-    with the commit, date and reason, so every deletion stays auditable."""
+    live case would hide a regression). meta["retired"] keeps their names with the commit,
+    date and reason, so every deletion stays auditable; the values are in the file's history."""
     from cases import build_cases
 
     if not args.only:
@@ -284,17 +284,17 @@ def cmd_retire(args):
     if unknown:
         print(f"no such case(s) in {args.ref}: {unknown}")
         return 2
-    dropped = {name: doc["records"].pop(name) for name in args.only}
     for name in args.only:
+        del doc["records"][name]
         doc.get("quarantine", {}).pop(name, None)
     doc["meta"].setdefault("retired", []).append(
-        {"sha": git_sha(), "date": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": args.reason, "records": dropped}
+        {"sha": git_sha(), "date": time.strftime("%Y-%m-%d %H:%M:%S"), "cases": args.only, "reason": args.reason}
     )
     with gzip.open(args.ref, "wt") as f:
         json.dump(doc, f)
     for name in args.only:
         print(f"  retired {name}")
-    print(f"\nretired {len(dropped)} case(s) from {args.ref} ({len(doc['records'])} remain)")
+    print(f"\nretired {len(args.only)} case(s) from {args.ref} ({len(doc['records'])} remain)")
     return 0
 
 

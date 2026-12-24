@@ -212,7 +212,7 @@ Rules:
 - **Removing a feature on purpose.** Delete its cases from `cases.py`, then run
   `MODE=retire ONLY="<names>" REASON="..."`.
   - `retire` refuses while `cases.py` still produces a named case.
-  - The dropped records move to `meta.retired` with the commit and the reason.
+  - `meta.retired` keeps the names of the dropped records with the commit and the reason.
 - **Determinism.** `record` runs every case twice. A case whose runs disagree goes under
   `quarantine`: `compare` reports it, but it never gates.
 - **Dense check.** Every record that holds the complete spectrum of a model of at most
