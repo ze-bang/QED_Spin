@@ -352,7 +352,7 @@ values and `qed.env_snapshot()` the ones set; an unknown `ED_*` name warns at im
 | regress | `tests/python/regress` | 148 audit repro scripts: `open` must still reproduce (strict xfail), `fixed` must not; `perf` and `info` are not gated |
 | fuzz | `tests/python/fuzz` | random models and requests against numpy/scipy; gate seeds 1-4 (CPU) and 1-2 (GPU), 150 cases each, `--strict`, accepted failures only open ledger ids in `known.json` |
 | sanitizers | `scripts/gate/sanitize.sbatch` | `KIND=asan`: AddressSanitizer + UBSan build, ctest and `test_api.py`; `KIND=cusan`: compute-sanitizer memcheck and synccheck over the device unit tests and repro X04; once per batch of commits |
-| bench | `bench/` | `run.py` records wall time, peak RSS and the per-block record; `--compare` fails a case > 10% slower or using > 15% more memory than the baseline; XDiag twins in `bench/xdiag` |
+| bench | `bench/` | `run.py` records wall time, peak RSS and the per-block record; no limit is checked; XDiag twins in `bench/xdiag` |
 
 **The gate.** `scripts/gate/submit.sh <account> [--variant cpu|cuda] [--build-only] [--dry-run]
 [stage ...]` submits the build job (the four lints, then the unit-test binaries and `_core`), then

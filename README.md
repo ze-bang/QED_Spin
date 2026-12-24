@@ -313,8 +313,7 @@ when it is absent.
 - `tests/python/golden/` holds recorded results on CPU and GPU.
 - `tests/python/regress/` replays every audit repro, so a fixed bug stays fixed.
 - `tests/python/fuzz/` compares random small models with a dense reference.
-- `bench/` holds timed cases with recorded baselines; `bench/submit.sh` runs them as separate
-  jobs.
+- `bench/` holds timed cases; `bench/submit.sh` runs them as separate jobs.
 - `scripts/gate/` runs the unit tests, the API tests, the grid, the golden records, the
   regression repros, the fuzzer, the examples and the source lints as SLURM arrays on CPU and
   GPU nodes (the benchmarks are not part of it). `scripts/gate/sanitize.sbatch` runs ASan/UBSan
@@ -335,7 +334,7 @@ src/                 engine sources: engine/ (sector drivers), basis/, ops/, gpu
 tests/unit/          C++ unit tests
 tests/python/        API tests; grid/, golden/, regress/, fuzz/; support/ (model zoo, dense oracle)
 examples/            one runnable script per family of verbs
-bench/               benchmark cases, baselines and results
+bench/               benchmark cases
 scripts/             build.sh, env.sh, clusters/, gate/, golden/, the check_*.sh lints
 docs/                the documentation site (Sphinx + Doxygen)
 cmake/               build modules: BLAS, dependencies, pybind11, Catch2

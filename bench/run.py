@@ -1,16 +1,12 @@
-"""Run one benchmark case and append its row to bench/results/<commit>.jsonl, or compare
-two result files.
+"""Run one benchmark case and append its row to bench/results/<commit>.jsonl.
 
     python bench/run.py <case> [--repeats 3] [--param N=16 ...] [--xdiag twin.json] [--log info]
-    python bench/run.py --compare <baseline.jsonl> [--results <results.jsonl>]
 
 A row holds the wall time, peak RSS and the SLURM job id of one run, the engine's per-block
 record when the case reports it (E0, applies, s/apply, CSR build and orbit-table seconds,
 nnz, bytes/nnz, the matvec lane) and, for an XDiag twin, the XDiag E0 and timings. With
---repeats each run is a fresh process (its own RSS, no warm caches). --compare matches
-cases (and their --param overrides), takes the median over repeats, and exits 1 when a
-case is >10% slower or uses >15% more memory than the baseline, 2 when the files share no
-case. QED_COMMIT overrides the commit label.
+--repeats each run is a fresh process (its own RSS, no warm caches). QED_COMMIT overrides
+the commit label.
 """
 
 from __future__ import annotations
@@ -19,7 +15,6 @@ import argparse
 import json
 import os
 import resource
-import statistics
 import subprocess
 import sys
 import time
@@ -27,7 +22,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 METRICS = ("E0", "lane", "applies", "s_per_apply", "build_s", "orbit_s", "nnz", "bytes_per_nnz")
-WALL_TOL, RSS_TOL = 1.10, 1.15
 
 
 def commit():
@@ -91,67 +85,15 @@ def run_case(a):
     print(json.dumps(row))
 
 
-def key(row):
-    return row["case"] + ("" if not row.get("params") else " " + json.dumps(row["params"], sort_keys=True))
-
-
-def load(path):
-    rows = {}
-    with open(path) as f:
-        for line in f:
-            if line.strip():
-                r = json.loads(line)
-                rows.setdefault(key(r), []).append(r)
-    return rows
-
-
-def compare(base_path, cur_path):
-    base, cur = load(base_path), load(cur_path)
-    common = sorted(set(base) & set(cur))
-    if not common:
-        print(f"no case in common between {base_path} and {cur_path}")
-        return 2
-    med = lambda rows, f: statistics.median(r[f] for r in rows)  # noqa: E731
-    bad = []
-    print(
-        f"{'case':40s} {'wall base':>10s} {'wall now':>10s} {'ratio':>6s} {'RSS base':>9s} {'RSS now':>9s} {'ratio':>6s}"
-    )
-    for k in common:
-        wb, wc = med(base[k], "wall_s"), med(cur[k], "wall_s")
-        rb, rc = med(base[k], "peak_rss_gib"), med(cur[k], "peak_rss_gib")
-        wr, rr = wc / wb if wb > 0 else 1.0, rc / rb if rb > 0 else 1.0
-        flag = []
-        if wr > WALL_TOL:
-            flag.append("WALL")
-        if rr > RSS_TOL:
-            flag.append("RSS")
-        if flag:
-            bad.append(k)
-        print(f"{k:40s} {wb:10.2f} {wc:10.2f} {wr:6.2f} {rb:9.3f} {rc:9.3f} {rr:6.2f} {' '.join(flag)}")
-    for k in sorted(set(base) ^ set(cur)):
-        print(f"{k:40s} only in {'the baseline' if k in base else 'the results'}")
-    if bad:
-        print(f"REGRESSION ({len(bad)}): {', '.join(bad)} (limits: wall x{WALL_TOL}, RSS x{RSS_TOL})")
-        return 1
-    print(f"no regression in {len(common)} case(s)")
-    return 0
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("case", nargs="?")
+    ap.add_argument("case")
     ap.add_argument("--repeats", type=int, default=1, help="runs, each in a fresh process")
     ap.add_argument("--repeat", type=int, default=0, help=argparse.SUPPRESS)
     ap.add_argument("--param", action="append", default=[], metavar="KEY=VALUE", help="size override")
     ap.add_argument("--xdiag", help="the XDiag twin's JSON record (bench/xdiag/twin.sbatch)")
     ap.add_argument("--log", help="qed log level to stderr (e.g. info: one line per block)")
-    ap.add_argument("--compare", metavar="BASELINE", help="compare results against this jsonl")
-    ap.add_argument("--results", help="results to compare (default results/<commit>.jsonl)")
     a = ap.parse_args()
-    if a.compare:
-        sys.exit(compare(a.compare, a.results or HERE / "results" / f"{commit()}.jsonl"))
-    if not a.case:
-        ap.error("a case (or --compare) is required")
     if a.repeats > 1:
         args = [a.case] + [f"--param={p}" for p in a.param]
         args += [f"--xdiag={a.xdiag}"] if a.xdiag else []

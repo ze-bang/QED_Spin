@@ -277,11 +277,9 @@ each, with `--strict`.
 `bench/submit.sh <account> [case ...]` submits each case of `bench/cases.py` as its own job,
 on the cuda build of the checkout, with `REPEATS` fresh runs (default 3). `bench/run.py`
 appends one row per run to `bench/results/<commit>.jsonl`. A row holds the wall time, peak
-RSS, the job id and the engine's per-block record.
-
-`python bench/run.py --compare <baseline.jsonl> [--results <file>]` compares the median of the
-repeats with the baseline. It exits 1 when a case is more than 10% slower or uses more than
-15% more memory. Performance claims in commit messages cite these rows and their job ids.
+RSS, the job id and the engine's per-block record. No limit is checked: two jobs differ by the
+node and its load, so time a change against its base in one job. Performance claims in commit
+messages cite these rows and their job ids.
 
 ## Style
 
