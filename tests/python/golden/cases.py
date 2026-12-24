@@ -16,6 +16,7 @@ import contextlib
 import io
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Callable
 
 import numpy as np
@@ -29,6 +30,7 @@ from support import oracle
 
 DEVICE = "cpu"
 DENSE_MAX_N = 10
+OMEGA, ETA = np.linspace(-1.0, 4.0, 41), 0.15  # of every spectrum: transferred energies, Lorentzian half width
 
 
 @dataclass
@@ -175,7 +177,6 @@ def _thermo(r):
 def dynamics_cases(m):
     H = m.operator()
     N = m.N
-    omega = np.linspace(-1.0, 4.0, 41)
     O = probe_operator(N, [(("z",), (i,), cmath.exp(1j * math.pi * i) / math.sqrt(N)) for i in range(N)])
     cs = []
     for label, sym in (("auto", Symmetry.auto()), ("none", Symmetry.none())):
@@ -184,7 +185,7 @@ def dynamics_cases(m):
                 f"{m.name}/api/dynamics/T=0/{label}/SzQ",
                 "exact",
                 lambda sym=sym: {
-                    "S": fl(quiet(lambda: qed.dynamics(H, O, omega, eta=0.15, sym=sym, krylov=80, device=DEVICE)).S[0])
+                    "S": fl(quiet(lambda: qed.dynamics(H, O, OMEGA, eta=ETA, sym=sym, krylov=80, device=DEVICE)).S[0])
                 },
             )
         )
@@ -196,7 +197,7 @@ def dynamics_cases(m):
                     "S": fl(
                         quiet(
                             lambda: qed.dynamics(
-                                H, O, omega, eta=0.15, T=[1.0], sym=sym, krylov=40, samples=6, seed=11, device=DEVICE
+                                H, O, OMEGA, eta=ETA, T=[1.0], sym=sym, krylov=40, samples=6, seed=11, device=DEVICE
                             )
                         ).S[0]
                     )
@@ -219,6 +220,145 @@ def expect_cases(m):
         }
 
     return [GCase(f"{m.name}/api/expect/auto/S0.S1/k=4", "exact", run)]
+
+
+# -----------------------------------------------------------------------------
+# several operators in one call: test_exact.py compares these records with sums over the dense spectrum
+# -----------------------------------------------------------------------------
+STATIC = dict(T=[0.5, 1.0], samples=4, krylov=30, seed=11)
+DYNAMIC = dict(eta=ETA, samples=6, seed=11)
+THERMAL = dict(samples=8, seed=11, dense_max_dim=0)  # 0: every block is sampled, also below 512 states
+# Lanczos steps, chosen so that rounding (H times 1 + 1e-14) moves no record by more than 2e-12. At T = 0 that takes
+# FULL, as many steps as the largest sector has states: after 20 steps up to 4e-4 moves. With a total spin, and for
+# S_a.S_b, nothing beyond about 15 steps is reproducible. The averages are SHALLOW too: after so few steps the samples
+# differ in their lowest level, so that a sample with a wrong weight shows.
+FULL, DEEP, SHALLOW = 80, 40, 12
+
+
+def torus(m):
+    """(the unit translations, their orders, the coordinates of each site): a model without a lattice is a ring."""
+    Lx, Ly = m.lattice or (m.N, 1)
+    xy = [(j % Lx, j // Lx) for j in range(m.N)]
+    return [[(x + dx) % Lx + Lx * ((y + dy) % Ly) for x, y in xy] for dx, dy in ((1, 0), (0, 1))], (Lx, Ly), xy
+
+
+def momenta(m):
+    """(q of the probes, k of the source states that select(momentum=) keeps), in units of 2 pi / the orders."""
+    return ((1, 1), (2, 0)) if m.lattice else ((5, 0), (6, 0))
+
+
+def operator_terms(m):
+    """The operators of these cases as term lists (support.oracle). Sites a, b, c: a triangle, or three in a row."""
+    _, shape, xy = torus(m)
+    q, (a, b, c) = momenta(m)[0], (0, 1, m.lattice[0] if m.lattice else 2)
+    cos = [math.cos(2 * math.pi * sum(n * r / L for n, r, L in zip(q, site, shape))) for site in xy]
+    return {
+        "Sz_q": oracle.fourier(m.N, xy, shape, q, "z"),
+        "S+_q": oracle.fourier(m.N, xy, shape, q, "+"),
+        # one part has a cross spectrum with S^z_q, the other one with S^+_q
+        "bond": [(1.0, (("+", a), ("-", b))), (1.0, (("z", a), ("+", b)))],
+        "cos Sz": [(w, (("z", j),)) for j, w in enumerate(cos)],
+        "cos Sx": [t for j, w in enumerate(cos) for t in oracle._expand(w, (("x", j),))],
+        "Sz_a": [(1.0, (("z", a),))],
+        "Sz_b": [(1.0, (("z", b),))],
+        "SaSb": oracle.dot(a, b),
+        "SbSc": oracle.dot(b, c),
+        "SxSx": oracle._expand(1.0, (("x", a), ("x", b))),  # changes S^z by 0 and +-2
+        # (S_a.S_b)(S_b.S_c) = S_a.S_c / 4 - i S_a.(S_b x S_c) / 2: a complex average where H has a handedness
+        "loop": [(x * y, u + v) for x, u in oracle.dot(a, b) for y, v in oracle.dot(b, c)],
+    }
+
+
+def operators(m, *names):
+    terms = operator_terms(m)
+    return [gm.Model(name, m.N, terms[name]).operator() for name in names]
+
+
+def fields(r, *names):
+    return {name: fl(getattr(r, name)) for name in names}
+
+
+def parts(x):
+    """A complex array: its real parts, then its imaginary parts."""
+    return fl([np.real(x), np.imag(x)])
+
+
+def family_cases(m):
+    H, half = m.operator(), m.N // 2
+    cos_z, cos_x, SaSb, SbSc, Sz_a, Sz_b, SxSx, loop = operators(
+        m, "cos Sz", "cos Sx", "SaSb", "SbSc", "Sz_a", "Sz_b", "SxSx", "loop"
+    )
+    probes = operators(m, "Sz_q", "S+_q", "bond")
+
+    def qfi():
+        r = quiet(lambda: qed.qfi(H, cos_z, device=DEVICE, **STATIC))
+        return fields(r, "F", "F_positive", "F_squared", "weight", "E", "C", "lnZ", "e0")
+
+    def susceptibility(sym, **kw):
+        r = quiet(lambda: qed.susceptibility(H, cos_x, sym=sym, device=DEVICE, **STATIC, **kw))
+        return fields(r, "chi", "kubo", "outside", "mean", "weight", "E", "C", "lnZ", "e0")
+
+    def dynamics(sym, T, krylov):
+        kw = dict(T=T, sym=sym, krylov=krylov, device=DEVICE, **DYNAMIC)
+        r = quiet(lambda: qed.dynamics(H, probes, OMEGA, B="all", **kw))
+        return {"S": parts(r.S), "e0": fl(r.e0)} if T is None else {"S": parts(r.S)}  # e0 is not computed at T > 0
+
+    def measure():
+        asked = [
+            qed.Dynamics([cos_z, SaSb], OMEGA, B="all", krylov=SHALLOW, **DYNAMIC),
+            qed.Expect([SxSx, loop]),
+            qed.Correlations([Sz_a, SaSb], [Sz_b, SbSc]),
+        ]
+        r = quiet(lambda: qed.measure(H, asked, T=[1.0], device=DEVICE))
+        spectra, one, two = r
+        return {
+            "S": parts(spectra.S),
+            "expect": parts(one.values),
+            "C": parts(two.C),
+            "mean_a": parts(two.mean_a),
+            "mean_b": parts(two.mean_b),
+            **{f"thermal/{k}": v for k, v in fields(r.thermal, "E", "C", "entropy", "F", "lnZ", "e0").items()},
+        }
+
+    cs = [GCase(f"{m.name}/api/qfi/auto/cosSz", "stochastic", qfi)]
+    for label, sym in (("auto", Symmetry.auto()), (f"auto/sz={half}", Symmetry(sz=half))):
+        name = f"{m.name}/api/susceptibility"
+        cs.append(GCase(f"{name}/exact/{label}/cosSx", "exact", lambda sym=sym: susceptibility(sym)))
+        cs.append(
+            GCase(f"{name}/ftlm/{label}/cosSx", "stochastic", lambda sym=sym: susceptibility(sym, dense_max_dim=0))
+        )
+    translations, orders, _ = torus(m)
+    one_momentum = {tuple(t): Fraction(k, L) for t, k, L in zip(translations, momenta(m)[1], orders)}
+    choices = [
+        ("auto", Symmetry.auto(), FULL, DEEP),
+        ("momentum", Symmetry(spatial=translations).select(momentum=one_momentum), FULL, DEEP),
+    ]
+    if not m.lattice:
+        choices.append(("total_spin=1", Symmetry(total_spin=1), SHALLOW, SHALLOW))
+    for label, sym, cold, warm in choices:
+        name = lambda T: f"{m.name}/api/dynamics/T={T}/{label}/pairs"
+        cs.append(GCase(name(0), "exact", lambda sym=sym, k=cold: dynamics(sym, None, k)))
+        cs.append(GCase(name(1), "stochastic", lambda sym=sym, k=warm: dynamics(sym, [1.0], k)))
+    return cs + [GCase(f"{m.name}/api/measure/T=1/auto", "stochastic", measure)]
+
+
+def observable_cases(m):
+    H, T, obs = m.operator(), np.linspace(0.25, 3.0, 8), operators(m, "SxSx", "loop")
+
+    def run(sym, method, **kw):
+        r = quiet(lambda: qed.thermal(H, T, method=method, observables=obs, sym=sym, device=DEVICE, **kw))
+        return {**_thermo(r), **fields(r, "F", "lnZ"), "O": parts(r.O)}
+
+    def sampled(sym, **kw):
+        return run(sym, "ftlm", krylov=SHALLOW, **THERMAL, **kw)
+
+    cs = []
+    for label, sym in (("auto", Symmetry.auto()), ("none", Symmetry.none())):
+        name = lambda method: f"{m.name}/api/thermal/{method}/{label}/observables"
+        cs.append(GCase(name("exact"), "exact", lambda sym=sym: run(sym, "exact")))
+        cs.append(GCase(name("ftlm"), "stochastic", lambda sym=sym: sampled(sym)))
+        cs.append(GCase(name("oftlm"), "stochastic", lambda sym=sym: sampled(sym, exact_states=8)))
+    return cs
 
 
 # -----------------------------------------------------------------------------
@@ -262,4 +402,9 @@ def build_cases(device="cpu"):
         cases += dynamics_cases(by[nm])
     for nm in ("j1j2_chain12", "kagome2x2", "tri12_j1j2", "square4x4_j2=1"):
         cases += expect_cases(by[nm])
+    for nm in ("j1j2_chain12", "tri_chiral4x3"):
+        cases += family_cases(by[nm])
+    # xyz12: the grid's ring with S^z parity but no S^z
+    for m in (by["j1j2_chain12"], by["tri_chiral4x3"], gm.MODELS["xyz12"]):
+        cases += observable_cases(m)
     return cases
