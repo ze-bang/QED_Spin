@@ -28,8 +28,9 @@ The momentum and symmetry labels of levels are tested by the grid's `labels` cel
 | `stochastic` | fixed-seed sampling | 1e-10 |
 
 The sampled thermal records (FTLM, mTPQ, OFTLM) diagonalise the blocks of dimension <= 512
-exactly (the default `dense_max_dim` of `qed.thermal`) and sample the larger ones; the grid
-(`dense_max_dim=0`) and the C++ unit tests gate the sampling kernels on small blocks.
+exactly (the default `dense_max_dim` of `qed.thermal`) and sample the larger ones. Those with
+operators (`.../observables`) and the sampled susceptibilities have `dense_max_dim=0`, like the
+grid: random vectors in every block. The C++ unit tests gate the sampling kernels too.
 
 `record` runs every case twice; a case whose two passes disagree is stored under
 `quarantine`, reported by `compare`, and never gates.
@@ -66,3 +67,7 @@ Every record that holds the complete spectrum of a model of at most `cases.DENSE
 must equal the dense spectrum of the model's term list (`support.oracle`), checked by `record`
 (which refuses to write a reference that disagrees) and by `compare`: a reference only records
 what the code returned, so a lane that was wrong when it was taken would otherwise stay green.
+`test_exact.py` compares the records of several operators in one call (quantum Fisher information,
+susceptibilities, cross spectra, `qed.measure`, thermal averages) with sums over such dense
+eigenstates: deterministic ones to 1e-10 (one of 12 Lanczos steps to 2 %), those of 4 to 8 random
+vectors to 5 % (energies) or 30 %.
