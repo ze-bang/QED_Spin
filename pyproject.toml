@@ -105,7 +105,7 @@ testpaths = ["tests/python"]
 python_files = ["test_*.py"]
 # Skip the long-running perf/scale guards, the grid and the regress ratchet by default (select
 # them with -m; the gate runs the grid and regress shards from scripts/gate/tasks.sh).
-addopts = "-q -m 'not slow and not grid and not regress'"
+addopts = "-m 'not slow and not grid and not regress'"
 markers = [
     "slow: long-running performance / scale guard (deselected by default; run by hand with -m slow)",
     "grid: task x symmetry x backend coverage grid (run with -m grid; the gate shards it in scripts/gate/tasks.sh)",
