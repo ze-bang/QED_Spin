@@ -2,7 +2,7 @@
 # golden harness, the benches).
 #   QED_SITE_ENV      a personal file outside the repository, sourced first: the place for the
 #                     two paths below (default: ~/.config/qed/site.env, if it exists)
-#   QED_VENV          virtualenv with pytest / pynauty            (default: none, the PATH python)
+#   QED_VENV          virtualenv with pytest, pynauty, spin_model (default: none, the PATH python)
 #   QED_PYBIND11_DIR  pybind11 CMake package, if not discoverable (default: none)
 #   QED_CLUSTER       scripts/clusters/<name>.env to load         (default: alliance)
 #   QED_VARIANT       which build the jobs test: cpu | cuda       (default: cuda)

@@ -7,11 +7,13 @@ V="${VARIANT:-cuda}"
 REF="tests/python/golden/refs/${GOLDEN_REF:-api-2026-09}"
 GRID="python -u -m pytest tests/python/grid -m grid -q -rf -p no:cacheprovider"
 CTEST="ctest|ctest --test-dir build/${V}-tests --output-on-failure -j \${SLURM_CPUS_PER_TASK}"
+# The model-file tests skip without their reader (the spin_model package); with this set the stage fails.
+READER="REQUIRE_SPIN_MODEL=1"
 # The P4.1 contents (little-group, raw space group, all, selections): the CPU dynT shards split on them.
 NEWC="(_lg- or raw_spacegroup or -all- or sel_)"
 CPU_TASKS=(
   "grid_cpu_qfi|${GRID} -k 'qfi_grid and cpu'"
-  "pytest|python -u -m pytest tests/python -q -rf -p no:cacheprovider"
+  "pytest|${READER} python -u -m pytest tests/python -q -rf -p no:cacheprovider"
   "golden_cpu|CUDA_VISIBLE_DEVICES= python -u tests/python/golden/golden.py compare --device cpu --ref ${REF}/cpu.json.gz"
   "examples|for ex in examples/[0-9]*.py; do python -u \"\${ex}\" || exit 1; done"
   "grid_cpu_levels|${GRID} -k 'cpu and (eigs or vectors or labels or scale or expect or corr or spectrum)'"
@@ -77,7 +79,7 @@ fi
 # two directly).
 SLC="ED_SYM_SUBLATTICE=1"
 CPU_TASKS+=(
-  "pytest_slc|${SLC} python -u -m pytest tests/python -q -rf -p no:cacheprovider"
+  "pytest_slc|${SLC} ${READER} python -u -m pytest tests/python -q -rf -p no:cacheprovider"
   "grid_cpu_levels_slc|${SLC} ${GRID} -k 'cpu and (eigs or vectors or labels or scale or expect or corr or spectrum)'"
   "grid_cpu_thermal_slc|${SLC} ${GRID} -k 'cpu and th_'"
   "grid_cpu_dyn0_zz_slc|${SLC} ${GRID} -k 'cpu and dyn0_zz'"

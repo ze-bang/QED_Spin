@@ -18,7 +18,7 @@ Personal paths belong in the site file, never in the repository:
 
 ```bash
 # ~/.config/qed/site.env
-QED_VENV=$HOME/venvs/qed          # virtualenv with pytest and pynauty
+QED_VENV=$HOME/venvs/qed          # virtualenv with pytest, pynauty and spin_model (the `test` extra)
 QED_PYBIND11_DIR=/path/to/pybind11/share/cmake/pybind11   # only if CMake cannot find pybind11
 QED_CLUSTER=alliance              # scripts/clusters/<name>.env
 ```
