@@ -14,6 +14,7 @@ calls raise, how many eigenvalues come back, which symmetry sector a level lives
 | `../support/oracle.py` | the one dense oracle: the matrix of a model's term list, never through the library |
 | `cases.py`  | the case matrix (verb x lane x option); each case returns a JSON-able record |
 | `golden.py` | `record` / `compare` / `list` |
+| `test_*.py` | tests of `golden.py` and of the stored references |
 | `refs/<tag>/{cpu,gpu}.json.gz` | references, one directory per reference commit |
 
 Symmetry-resolved records are keyed by physical labels -- star momenta decoded from the
@@ -35,6 +36,10 @@ exactly (the default `dense_max_dim` of `qed.thermal`) and sample the larger one
 
 `record` runs every case twice; a case whose two passes disagree is stored under
 `quarantine`, reported by `compare`, and never gates.
+
+The head of a reference (`meta`) names the commit, the device, the date and the `ED_*`, `QED_*`
+and `OMP_NUM*` variables of the run that recorded it. The files are public, so a value that
+holds a path is stored as `<path>`.
 
 ## Running (compute nodes only)
 

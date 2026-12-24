@@ -47,12 +47,17 @@ def git_sha():
         return "unknown"
 
 
+def _no_paths(env):
+    """The reference files are public: a value that holds a path of this machine is stored as "<path>"."""
+    return {k: "<path>" if "/" in v else v for k, v in env.items()}
+
+
 def env_snapshot():
-    snap = {k: v for k, v in sorted(os.environ.items()) if k.startswith(("ED_", "QED_", "OMP_NUM"))}
+    snap = _no_paths({k: v for k, v in sorted(os.environ.items()) if k.startswith(("ED_", "QED_", "OMP_NUM"))})
     try:  # the registry, when this build has one
         import qed
 
-        snap["_registered"] = dict(qed._core.env_snapshot())
+        snap["_registered"] = _no_paths(qed._core.env_snapshot())
         snap["_unknown"] = list(qed._core.env_unknown())
     except (ImportError, AttributeError):
         pass
@@ -310,9 +315,13 @@ def _results(args):
             if not args.only or any(o in name for o in args.only):
                 yield name, (lambda r=rec: r)
         return
+    import qed
     from cases import build_cases
 
-    print(f"this run {git_sha()[:10]} ({args.device}); qed from {_qed_file()}")
+    print(
+        f"this run {git_sha()[:10]} ({args.device}); "
+        f"qed from {os.path.dirname(qed.__file__)} [core: {qed._core.__file__}]"
+    )
     for c in select(build_cases(args.device), args.only):
         yield c.name, (lambda c=c: run_case(c))
 
@@ -366,10 +375,11 @@ def cmd_list(args):
 
 
 def _qed_file():
+    """The names of the package's folder and of its extension, for the reference; ``compare`` prints where they are."""
     try:
         import qed
 
-        return f"{os.path.dirname(qed.__file__)} [core: {qed._core.__file__}]"
+        return f"{os.path.basename(os.path.dirname(qed.__file__))} [core: {os.path.basename(qed._core.__file__)}]"
     except ImportError:
         return "unimportable"
 
