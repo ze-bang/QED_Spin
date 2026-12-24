@@ -643,6 +643,8 @@ def _run(task, content, mname, device, monkeypatch):
         # polarised states at the band edge, roundoff leaking toward them grows geometrically, and
         # GPU and CPU agree only to 2.6e-6 at one sample and up to 7.7e-4 at 2-4 (chain12, diag
         # 62311516; each side is bit-reproducible): those cells are held to the dense reference.
+        # The Krylov depth is one at which rounding does not decide: at 40, H * (1 + 1e-14) moves the
+        # host's own curve by up to 1.6e-2 (tri12, sq12ring, kagome12), at 20 by at most 5e-8.
         if device == "gpu" and T is not None and not spin:
             run = lambda dev: api.dynamics(
                 m,
@@ -655,7 +657,7 @@ def _run(task, content, mname, device, monkeypatch):
                 ETA,
                 T,  # noqa: E731
                 samples=4,
-                krylov=40,
+                krylov=20,
             )
             got, cpu = run("gpu"), run("cpu")
             d = _rel_l1(got, cpu)
