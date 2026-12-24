@@ -194,7 +194,7 @@ commits are compared with it. The references are in
 
 The GPU harness sets `ED_SYM_LG_GPU=1`, which drops the 2^20-representative floor of the
 host-vector device gather (`gpu-gather`); it does not change where `place()` puts a block. The
-tiers are `exact` (1e-10), `transport` (1e-7) and `stochastic` (fixed-seed sampling, 1e-10).
+tiers are `exact` (1e-10) and `stochastic` (fixed-seed sampling, 1e-10).
 
 Rules:
 

@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.dirname(HERE))  # tests/python: support.models, support.oracle
 
-TOL = {"exact": 1e-10, "transport": 1e-7, "stochastic": 1e-10}
+TOL = {"exact": 1e-10, "stochastic": 1e-10}
 
 
 def git_sha():

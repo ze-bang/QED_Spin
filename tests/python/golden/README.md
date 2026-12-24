@@ -27,7 +27,6 @@ while a k -> -k relabel of a time-reversal-breaking spectrum is.
 | tier | meaning | tolerance |
 |---|---|---|
 | `exact` | deterministic | 1e-10 |
-| `transport` | passes through the 9-digit text transport of the symmetry lanes | 1e-7 |
 | `stochastic` | fixed-seed sampling | 1e-10 |
 
 The sampled thermal records (FTLM, mTPQ, OFTLM) diagonalise the blocks of dimension <= 512
