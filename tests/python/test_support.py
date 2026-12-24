@@ -3,7 +3,7 @@
 Every example of the reader's library gets a well-formed answer; every "can" is a call that runs
 (the named engine on a small cluster of the model); every "cannot" gives the reason
 qed.from_spin_model gives; the symmetry blocks the memory estimate counts are the engine's.
-The tests that need the reader skip when spin_model is not importable.
+The tests that need the reader skip when spin_model is not importable, or fail if REQUIRE_SPIN_MODEL is set.
 """
 
 import importlib
