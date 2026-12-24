@@ -20,7 +20,7 @@ repos:
       - id: end-of-file-fixer
       - id: check-merge-conflict
       - id: check-added-large-files
-        args: ['--maxkb=1024']   # the golden references and grid baselines are 0.55-0.85 MB
+        args: ['--maxkb=1024']   # the golden references are 0.75 and 0.86 MB
       - id: check-case-conflict
       - id: mixed-line-ending
         args: ['--fix=lf']

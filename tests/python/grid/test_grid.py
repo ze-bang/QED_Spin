@@ -2,9 +2,9 @@
 reference built independently of the library (grid/models.py).
 
 A cell ends in one of: pass | wrong (numbers disagree) | refused (the API
-raised on purpose) | missing (no route) | crash (anything else). The run never
-fails on a cell's status unless the baseline file records that cell as passing;
-set QED_GRID_REPORT=<path> to write the measured table as JSON.
+raised on purpose) | missing (no route) | crash (anything else). A cell must pass,
+unless expected.py lists it with another status and the reason; set
+QED_GRID_REPORT=<path> to write the measured table as JSON.
 
 Besides the reference values, cells check properties of the answer itself: eigs -- the levels'
 multiplicities tile the window; vectors / labels -- orthonormal eigenvectors with residual
@@ -20,11 +20,9 @@ from __future__ import annotations
 
 import functools
 import itertools
-import json
 import math
 import time
 from fractions import Fraction
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -34,6 +32,7 @@ pytest.importorskip("pynauty")
 
 
 from . import adapter as api  # noqa: E402
+from .expected import EXPECTED, verdict  # noqa: E402
 from .models import (
     MODELS,
     Model,
@@ -48,8 +47,6 @@ from .models import (
 )
 
 pytestmark = pytest.mark.grid
-
-HERE = Path(__file__).resolve().parent
 
 # Which models carry each content (the content must be physically present). The symmetries each
 # model carries are in its notes (support/models.py).
@@ -263,13 +260,6 @@ def resolve_selection(mname, content):
         raise ValueError(content)
     api.register(m, content, sym, sel)
     return sym, sel
-
-
-def _baseline(backend):
-    p = HERE / f"baseline_{backend}.json"
-    if not p.exists():
-        return {}
-    return {r["cell"]: r["status"] for r in json.loads(p.read_text())["cells"]}
 
 
 def _gpu_available():
@@ -747,9 +737,8 @@ def test_cell(task, content, mname, backend, monkeypatch):
             "secs": round(time.time() - t0, 2),
         }
     )
-    was = _baseline(backend).get(cell)
-    if was == "pass":
-        assert status == "pass", f"{cell}: regressed from pass to {status} ({note})"
+    complaint = verdict(cell, status, EXPECTED)
+    assert not complaint, f"{complaint} [{note}]"
 
 
 @pytest.mark.parametrize("content,mname", [(c, m) for c, models in HOST_ONLY.items() for m in models])

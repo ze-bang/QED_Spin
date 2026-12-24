@@ -102,8 +102,9 @@ refuses to run if `import qed` resolves to any other package or extension.
 - **A new task, symmetry content or device path** gets grid cells:
   - Add the model to `tests/python/support/models.py` (`MODELS`). Add the task to `TASKS`,
     or the content to `CONTENT_MODELS`, in `tests/python/grid/test_grid.py`.
-  - A cell fails the run only when `baseline_cpu.json` / `baseline_gpu.json` record it as
-    `pass`. Promote a cell there once the gate has measured it passing.
+  - A cell must pass. A failure that is understood and stays for now is listed in
+    `tests/python/grid/expected.py` with its status and the reason. A listed cell that ends any
+    other way fails the run, so the fix deletes its entry.
   - `QED_GRID_REPORT=<path>` writes the measured table.
   - Sampled GPU cells reproduce the CPU path at the same seeds.
 - **A result with no closed-form reference**, such as a fixed-seed thermal curve or which call
@@ -348,7 +349,7 @@ repeats with the baseline. It exits 1 when a case is more than 10% slower or use
 - **Body.** Why the change is made and what it moves, with the measured numbers, the SLURM job
   ids that measured them, and the gate that passed (`Gate <id> green`).
 - **Bookkeeping commits** stand on their own: `golden: re-bless <records> (<why>)`,
-  `golden: retire ...`, `regress: <ID> fixed by <sha> (...)`, `grid: ... baselined ...`.
+  `golden: retire ...`, `regress: <ID> fixed by <sha> (...)`, `grid: <cell> listed as <status> (<why>)`.
 - **No trailers.** Messages carry no trailers and no attribution lines, and neither do
   comments or documentation.
 - **Changelog.** A change users can see adds a bullet to the `Unreleased` section of
