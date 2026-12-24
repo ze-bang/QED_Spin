@@ -187,7 +187,7 @@ def tri36_K_E_cpu():
     return _tri36("cpu", momentum=(Fraction(2, 3), Fraction(1, 3)), table=bm.C3V_E)
 
 
-# ---- 36-site kagome (the BFG campaign's 36d torus) -------------------------------------------
+# ---- 36-site kagome torus --------------------------------------------------------------------
 def _bfg36_k3(device, jpm=-0.5):
     """Gamma A1 in both spin-flip halves, 3 levels per block."""
     H, _ = bm.bfg36(jpm)

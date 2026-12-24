@@ -41,7 +41,7 @@ def tri36():
 KAGOME_NN = [(0, 0, 0, 1), (0, 0, 0, 2), (1, 0, 0, 2), (1, 1, 0, 0), (2, 0, 1, 0), (1, 1, -1, 2)]
 KAGOME_NN2 = [(0, 1, -1, 2), (0, -1, 1, 1), (1, 1, 0, 2), (1, 0, 1, 0), (2, 1, 0, 0), (2, 0, 1, 1)]
 KAGOME_NN3 = [(0, 1, -1, 0), (1, 0, 1, 1), (2, 1, 0, 2)]
-KAGOME_36 = ((2, 2), (-2, 4))  # the BFG campaign's 36d torus: full C6v, 12 cells
+KAGOME_36 = ((2, 2), (-2, 4))  # 12 cells, full C6v
 
 
 class KagomeTorus:
@@ -98,7 +98,7 @@ def kagome36_heisenberg():
 
 def bfg36(jpm, jzz=1.0):
     """The BFG model -Jpm sum_<ij> (S+S- + h.c.) + Jzz sum_hexagon pairs SzSz (NN, 2NN and the
-    hexagon diagonals), on the 36d torus; as in the BFG campaign (Jzz = 1, Jpm < 0)."""
+    hexagon diagonals), on the torus KAGOME_36."""
     k = KagomeTorus()
     b = qed.input.HamiltonianBuilder(k.N)
     b.xxz(k.bonds(KAGOME_NN), -2.0 * jpm, jzz)
