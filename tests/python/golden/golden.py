@@ -43,7 +43,7 @@ TOL = {"exact": 1e-10, "transport": 1e-7, "stochastic": 1e-10}
 def git_sha():
     try:
         return subprocess.check_output(["git", "-C", HERE, "rev-parse", "HEAD"], text=True).strip()
-    except Exception:  # noqa: BLE001
+    except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
 
@@ -54,7 +54,7 @@ def env_snapshot():
 
         snap["_registered"] = dict(qed._core.env_snapshot())
         snap["_unknown"] = list(qed._core.env_unknown())
-    except Exception:  # noqa: BLE001
+    except (ImportError, AttributeError):
         pass
     return snap
 
@@ -370,7 +370,7 @@ def _qed_file():
         import qed
 
         return f"{os.path.dirname(qed.__file__)} [core: {qed._core.__file__}]"
-    except Exception:  # noqa: BLE001
+    except ImportError:
         return "unimportable"
 
 

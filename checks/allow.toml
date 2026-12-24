@@ -1,0 +1,15 @@
+# Exceptions to the shared code rules (code-checks). Each has a reason and an end date; an expired or unused one fails.
+
+[[allow]]
+rule = 1
+file = "include/ed/gpu/device_basis_policy.cuh"
+match = "for_each_image"
+reason = "the device version of the host loop: a shared one needs a GPU speed test first"
+until = 2027-12-31
+
+[[allow]]
+rule = 1
+file = "include/ed/matvec/rep_symmetry_basis_policy.h"
+match = "for_each_image"
+reason = "the host version of the device loop"
+until = 2027-12-31

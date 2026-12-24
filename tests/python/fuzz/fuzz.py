@@ -50,6 +50,8 @@ from fractions import Fraction
 
 import numpy as np
 
+from levels import multiplet_deficit, skipped  # beside this script
+
 _trapz = getattr(np, "trapezoid", None) or np.trapz
 
 STATUSES = ("pass", "wrong", "crash", "refused", "timeout", "invalid_ok", "invalid_bad", "harness_error", "skip")
@@ -1509,25 +1511,6 @@ def momentum_labels_ok(ctx, r):
     return (not bad), (f"levels labelled outside the selection: {bad[:3]}" if bad else "")
 
 
-def multiplet_deficit(r, upto):
-    """Levels among the first that cover `upto` states whose full-basis multiplet() returns
-    fewer vectors than the level's multiplicity: [(level, got, multiplicity)]."""
-    out, n = [], 0
-    for i, L in enumerate(r.levels):
-        if n >= upto:
-            break
-        n += int(L.multiplicity)
-        if L.vector < 0:
-            continue
-        try:
-            got = len(r._raw.multiplet(r._spec, i, -1, 0))
-        except Exception:  # noqa: BLE001
-            continue
-        if got < int(L.multiplicity):
-            out.append([i, got, int(L.multiplicity)])
-    return out
-
-
 def empty_case(ctx, call):
     """The restriction is empty: the library must raise EmptySelection."""
     try:
@@ -2292,7 +2275,8 @@ def _diagnose(ctx, kind):
             o2 = DISPATCH[kind](ctx.variant(key, val))
         except CaseTimeout:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            skipped(f"rerun with {key}={val}", e)
             continue
         if o2["status"] == "pass":
             passes.append(f"{key}={val}")
@@ -2447,7 +2431,8 @@ def _worker_main(conn, logpath, tmpdir, diagnose):
         if f is not None:
             try:
                 ndev = int(f())
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
+                skipped("GPU count", e)
                 ndev = None
         conn.send(
             {
@@ -2507,14 +2492,14 @@ class Worker:
         try:
             self.p.kill()
             self.p.join(10)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            skipped("stopping the worker", e)
 
     def close(self):
         try:
             self.conn.send(None)
             self.p.join(10)
-        except Exception:  # noqa: BLE001
+        except (OSError, ValueError):  # the worker is gone or its pipe is closed
             self.kill()
 
 

@@ -57,7 +57,8 @@ for name in ("12", "16"):
     for irr in range(6):
         try:
             r = qed.eigs(H, 4, sym=base.select(irrep=[irr]), vectors=True)
-        except Exception:
+        except Exception as e:
+            print(f"irrep {irr} skipped: {type(e).__name__}: {str(e)[:120]}")
             continue
         for li, L in enumerate(r.levels):
             if L.vector < 0:

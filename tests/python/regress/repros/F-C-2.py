@@ -73,10 +73,7 @@ ref = np.linalg.eigvalsh(Hd)
 
 
 def inv(p):
-    q = [0] * len(p)
-    for a, b in enumerate(p):
-        q[b] = a
-    return tuple(q)
+    return tuple(int(i) for i in np.argsort(p))
 
 
 def comp(p, q):

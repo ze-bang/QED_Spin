@@ -26,10 +26,7 @@ problems = []
 
 
 def inv(p):
-    q = [0] * len(p)
-    for i, x in enumerate(p):
-        q[x] = i
-    return tuple(q)
+    return tuple(int(i) for i in np.argsort(p))
 
 
 def comp(p, q):

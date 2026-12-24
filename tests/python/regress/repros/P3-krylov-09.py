@@ -78,8 +78,8 @@ try:
     import qed
 
     gpu_ok = qed._core.cuda_device_count() > 0
-except Exception:
-    gpu_ok = False
+except Exception as e:
+    parts.append(f"GPU check failed {type(e).__name__}: {str(e)[:120]}")
 if gpu_ok:
     try:
         res, calls = run(20, 10, "gpu", True)

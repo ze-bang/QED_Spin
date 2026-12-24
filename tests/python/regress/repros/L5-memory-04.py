@@ -24,7 +24,7 @@ def avail_bytes():
         for line in open("/proc/meminfo"):
             if line.startswith("MemAvailable:"):
                 node = int(line.split()[1]) * 1024
-    except Exception:
+    except (OSError, ValueError):
         pass
     job = 0
     try:
@@ -42,13 +42,13 @@ def avail_bytes():
                 if mx != "max":
                     room = max(int(mx) - cur, 1)
                     best = room if best is None else min(best, room)
-            except Exception:
+            except (OSError, ValueError):
                 pass
             if p in ("", "/"):
                 break
             p = p[: p.rfind("/")] or "/"
         job = best or 0
-    except Exception:
+    except OSError:
         pass
     if job == 0:
         return node
