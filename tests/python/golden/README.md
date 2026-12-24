@@ -4,7 +4,7 @@ Records the VALUES every public verb returns on small systems at a reference com
 and compares later commits against them. It complements the coverage grid
 (`tests/python/grid`, which checks against a dense reference): the golden suite also
 pins behaviour that has no closed-form reference -- fixed-seed thermal curves, which
-calls raise, how many eigenvalues come back, which symmetry sector a level lives in.
+calls raise, how many eigenvalues come back.
 
 ## Layout
 
@@ -17,10 +17,8 @@ calls raise, how many eigenvalues come back, which symmetry sector a level lives
 | `test_*.py` | tests of `golden.py` and of the stored references |
 | `refs/<tag>/{cpu,gpu}.json.gz` | references, one directory per reference commit |
 
-Symmetry-resolved records are keyed by physical labels -- star momenta decoded from the
-translation characters, flip parity, little-co-group character vector -- never by the
-engine's internal `k_raw` / irrep indices, so an internal renumbering is not a regression
-while a k -> -k relabel of a time-reversal-breaking spectrum is.
+A record holds numbers only (energies, multiplicities, curves) or the error that a call raises.
+The momentum and symmetry labels of levels are tested by the grid's `labels` cells.
 
 ## Tiers
 
