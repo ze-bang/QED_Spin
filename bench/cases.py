@@ -1,21 +1,23 @@
 """Benchmark cases: each is one qed call on a size that engages the real kernels. The
-resource string is the sbatch request of that case (walltime about twice the last run;
-cases without a recorded run carry an estimate). Keyword arguments of a case are size
-overrides (``run.py <case> --param N=16``); the defaults are the benchmark."""
+resource string is the sbatch request of that case (how it was chosen: at CASES). Keyword
+arguments of a case are size overrides (``run.py <case> --param N=16``); the defaults are
+the benchmark."""
 
 from __future__ import annotations
 
 import sys
+import tempfile
 import time
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests" / "python"))
-from grid.models import Model, chain, fourier, triangular  # noqa: E402
+from grid.models import Model, _expand, chain, fourier, triangular  # noqa: E402
 
-from qed import Symmetry, dynamics, eigs, expect, spectrum, thermal  # noqa: E402
+from qed import Symmetry, dynamics, eigs, expect, spectrum, susceptibility, thermal  # noqa: E402
 
 import qed  # noqa: E402
 import bench_models as bm  # noqa: E402
@@ -216,10 +218,32 @@ def kagome36_expect_cpu():
 
 
 # ---- chain30 k = 0 (the XDiag twin): NN ring, translations only, n_up = N/2 -----------------
-def chain30_k0_cpu(N=30):
+def _ring_k0(N, vectors=False):
     H, gens = bm.heisenberg_ring(N)
     sym = Symmetry(spatial=gens, sz=N // 2, spin_flip="off", time_reversal="off")
-    return _eigs_metrics(eigs(H, 1, sym=bm.select_block(sym, H), prune=False))
+    return eigs(H, 1, sym=bm.select_block(sym, H), vectors=vectors, prune=False)
+
+
+def chain30_k0_cpu(N=30):
+    return _eigs_metrics(_ring_k0(N))
+
+
+def save_load_cpu(N=30):
+    """The lowest state of that block with its vector (5.2e6 states), written to the folder for
+    temporary files (TMPDIR) and read back: seconds of each."""
+    r = _ring_k0(N, vectors=True)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "eigs.npz"
+        t0 = time.perf_counter()
+        r.save(path)
+        t1 = time.perf_counter()
+        back = qed.load_eigs(path)
+        t2 = time.perf_counter()
+        size = path.stat().st_size
+    if not np.array_equal(back.block_vector(0), r.block_vector(0)):
+        raise RuntimeError("the vector read back is not the one saved")
+    times = {"save_s": round(t1 - t0, 3), "load_s": round(t2 - t1, 3), "file_mb": round(size / 1e6, 1)}
+    return _eigs_metrics(r) | times
 
 
 # ---- NLCE: every triangle-based cluster up to 16 sites, full spectrum -------------------------
@@ -293,6 +317,59 @@ def tri24_dynT_gpu():
     return {"weight": float(np.trapezoid(r.S[0], w)), "device_blocks": r.device_blocks}
 
 
+# ---- tri32: 8x4 triangular torus, one large sector -------------------------------------------
+def tri32_ftlm_cpu(Lx=8, Ly=4, samples=5, krylov=250):
+    """S^z = 0 at momentum 0, translations only (1.9e7 states)."""
+    m = triangular(Lx, Ly=Ly)
+    sym = Symmetry(spatial=m.generator_set(), point_group=False, sz=m.N // 2, spin_flip="off", time_reversal="off")
+    sym = sym.select(momentum={tuple(t): 0 for t in m.translations})
+    r = thermal(m.operator(), np.linspace(0.1, 4.0, 20), method="ftlm", sym=sym, samples=samples, krylov=krylov, seed=7)
+    return {"E(Tmin)": float(r.E[0]), "C_max": float(np.max(r.C)), "device_blocks": r.device_blocks}
+
+
+# ---- triangular tori with Jz = 1.5 J: S^x does not commute with H ----------------------------
+def _tri_xxz(Lx, Ly, hx=0.0):
+    m = triangular(Lx, Ly=Ly)
+    terms = [(1.5 * c if ops[0][0] == "z" else c, ops) for c, ops in m.terms]
+    terms += [t for i in range(m.N) for t in _expand(hx, (("x", i),))]
+    return replace(m, terms=terms, su2=False, u1=not hx, parity=not hx)
+
+
+def _cos_sx(m, q):
+    """sum_j cos(q r_j) S^x_j, q in units of 2 pi / (Lx, Ly)."""
+    phase = [2 * np.pi * sum(a * x / L for a, x, L in zip(q, r, m.shape)) for r in m.coords]
+    return Model("obs", m.N, [t for j, p in enumerate(phase) for t in _expand(np.cos(p), (("x", j),))]).operator()
+
+
+def chi24_cpu(k=None, Lx=6, Ly=4):
+    """Static susceptibility of sum_j S^x_j and sum_j cos(q r_j) S^x_j, q = (1, 1), in S^z = 0. From
+    momentum k the first reaches k, the second k + q and k - q, so three source sectors share each
+    target sector. ``k = kx + Lx ky`` keeps one source momentum; the default is all of them."""
+    m = _tri_xxz(Lx, Ly)
+    sym = Symmetry(spatial=m.generator_set(), point_group=False, sz=m.N // 2)
+    if k is not None:
+        theta = (Fraction(k % Lx, Lx), Fraction(k // Lx, Ly))
+        sym = sym.select(momentum={tuple(t): th for t, th in zip(m.translations, theta)})
+    ops = [_cos_sx(m, (0, 0)), _cos_sx(m, (1, 1))]
+    r = susceptibility(m.operator(), ops, np.linspace(0.1, 4.0, 20), sym=sym, samples=1, krylov=100, seed=7)
+    return {"chi(Tmin)": [float(x) for x in r.chi[:, 0]], "device_blocks": r.device_blocks}
+
+
+def oftlm16_cpu(Lx=4, Ly=4):
+    """No symmetry at all (a transverse field, all 2^16 states in one block), the 128 lowest states exact."""
+    r = thermal(
+        _tri_xxz(Lx, Ly, hx=0.5).operator(),
+        np.linspace(0.1, 4.0, 20),
+        method="ftlm",
+        sym=Symmetry.none(),
+        samples=24,
+        krylov=120,
+        exact_states=128,
+        seed=7,
+    )
+    return {"E(Tmin)": float(r.E[0]), "C_max": float(np.max(r.C))}
+
+
 # ---- eigs(k > 1) matvecs against ARPACK (audit repro P3-krylov-01) ---------------------------
 def krylov_vs_arpack(N=18):
     """H applies of qed.eigs for k = 1, 3, 6 on one Sz block without spatial symmetry, against
@@ -341,8 +418,9 @@ def krylov_vs_arpack(N=18):
 
 
 # Per-repeat Slurm resources (bench/submit.sh multiplies the time by REPEATS): about 3x the case's latest
-# measured wall time before 0.6.0 (bench/results), at least 5 minutes. The memory is what the case was
-# measured with: the CSR budgets are a fraction of it, so less memory can change the lane.
+# measured wall time (bench/results; before 0.6.0, the last four entries at 0.8.0), at least 5 minutes. The
+# memory is what the case was measured with: the CSR budgets are a fraction of it, so less memory can change
+# the lane. The last four had a whole node and used at most a fifth of the memory named here.
 CASES = {
     "tri30_lg_eigs_cpu": (tri30_lg_eigs_cpu, "-c 32 --mem=96G -t 0:06:00"),
     "chain32_abelian_eigs_gpu": (chain32_abelian_eigs_gpu, "-c 16 --mem=96G -t 0:05:00 --gpus-per-node=h100:1"),
@@ -369,4 +447,8 @@ CASES = {
     "tri24_dyn0_cpu": (tri24_dyn0_cpu, "-c 32 --mem=32G -t 0:05:00"),
     "tri24_dynT_gpu": (tri24_dynT_gpu, "-c 16 --mem=32G -t 0:05:00 --gpus-per-node=h100:1"),
     "krylov_vs_arpack": (krylov_vs_arpack, "-c 8 --mem=8G -t 0:05:00"),
+    "chi24_cpu": (chi24_cpu, "-c 32 --mem=64G -t 0:05:00"),
+    "tri32_ftlm_cpu": (tri32_ftlm_cpu, "-c 32 --mem=64G -t 0:13:00"),
+    "oftlm16_cpu": (oftlm16_cpu, "-c 1 --mem=4G -t 0:06:00"),
+    "save_load_cpu": (save_load_cpu, "-c 32 --mem=16G -t 0:05:00"),
 }
