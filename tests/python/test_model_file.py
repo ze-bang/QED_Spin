@@ -1,11 +1,13 @@
 """qed.from_spin_model: spin_model/1 model files against their reference reader.
 
-The reader is the spin_model package. The tests that need it skip when it is not importable; the
-builder and import tests run without it. Every spin-1/2 example of the reader's library must give
-the reader's matrix (to 1e-12) and ground energy (to 1e-9); every other example must be refused.
+The reader is the spin_model package. The tests that need it skip when it is not importable, or fail
+if REQUIRE_SPIN_MODEL is set, as in CI; the builder and import tests run without it. Every spin-1/2
+example of the reader's library must give the reader's matrix (to 1e-12) and ground energy (to 1e-9);
+every other example must be refused.
 """
 
 import json
+import os
 import sys
 
 import numpy as np
@@ -16,6 +18,8 @@ qed = pytest.importorskip("qed")
 try:
     import spin_model as sm
 except ImportError:
+    if os.environ.get("REQUIRE_SPIN_MODEL"):
+        raise
     sm = None
 
 needs_reader = pytest.mark.skipif(sm is None, reason="the spin_model package (the reference reader) is not importable")

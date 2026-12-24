@@ -36,13 +36,22 @@ dependencies = [
 
 [project.optional-dependencies]
 symmetry = ["pynauty"]                 # qed.find_symmetries / Symmetry(spatial="auto")
-test = ["pytest>=7", "pytest-xdist", "pynauty", "scipy"]   # scipy: the grid's dense oracle (support/oracle.py)
+# scipy: the grid's dense oracle (support/oracle.py). spin_model 2.0.0, pinned to its commit: the reader the
+# model-file tests compare with (it needs Python 3.10).
+test = [
+    "pytest>=7",
+    "pytest-xdist",
+    "pynauty",
+    "scipy",
+    'spin_model @ https://github.com/ze-bang/spin_model/archive/0cac00596943db6ce644460eeded4c35ef963cbb.tar.gz ; python_version >= "3.10"',
+]
 docs = ["sphinx>=7.2,<9", "furo>=2024.1", "breathe>=4.35", "myst-parser>=2.0"]   # docs/conf.py's extensions
 dev = [
     "pytest>=7",
     "pytest-xdist",
     "pynauty",
     "scipy",
+    'spin_model @ https://github.com/ze-bang/spin_model/archive/0cac00596943db6ce644460eeded4c35ef963cbb.tar.gz ; python_version >= "3.10"',
     "ruff",
     "mypy",
 ]

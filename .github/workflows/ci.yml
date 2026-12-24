@@ -19,6 +19,8 @@ permissions:
 
 env:
   APT_BUILD: build-essential cmake ninja-build libopenblas-dev liblapacke-dev libeigen3-dev pkg-config
+  # The test extra installs spin_model; without it the model-file tests fail instead of skipping.
+  REQUIRE_SPIN_MODEL: "1"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -105,9 +107,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "scikit-build-core>=0.10" "pybind11>=2.13"
-          python -m pip install -v ".[test]"   # the test extra: pytest, pynauty, scipy (the grid oracle)
+          python -m pip install -v ".[test]"   # the test extra: pytest, pynauty, scipy (the grid oracle), spin_model
       - name: pytest
-        run: python -m pytest tests/python -q -rf -p no:cacheprovider
+        run: python -m pytest tests/python -q -rfs -p no:cacheprovider
       - name: Examples
         run: |
           for f in examples/[0-9]*.py; do
